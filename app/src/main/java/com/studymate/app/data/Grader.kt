@@ -19,3 +19,19 @@ fun grade(questions: List<JSONObject>, answers: JSONObject): Double = questions.
         else -> -q.optDouble("negative_marks", 0.0)
     }
 }.coerceAtLeast(0.0)
+
+data class WrittenPart(val key: String, val prompt: String, val max: Double, val model: String)
+
+fun writtenParts(q: JSONObject, index: Int): List<WrittenPart> = when (q.optString("type")) {
+    "SQ" -> listOf(WrittenPart("${index}_0", "Your answer", q.optDouble("marks"), q.optString("model_answer")))
+    "CQ" -> q.optJSONArray("subparts").objects().filterNotNull().mapIndexed { p, s ->
+        WrittenPart("${index}_$p", "${s.optString("label")}) ${s.optString("question")}", s.optDouble("marks"), s.optString("model_answer")) }
+    else -> emptyList()
+}
+
+private fun parts(questions: List<JSONObject>) = questions.indices.flatMap { writtenParts(questions[it], it) }
+fun totalScore(questions: List<JSONObject>, answers: JSONObject) =
+    grade(questions, answers) + parts(questions).sumOf { answers.optDouble("m:${it.key}", 0.0) }
+fun pending(questions: List<JSONObject>, answers: JSONObject) = parts(questions).any { !answers.has("m:${it.key}") }
+fun answered(q: JSONObject, index: Int, answers: JSONObject) =
+    chosenLabels(answers, index).isNotEmpty() || writtenParts(q, index).any { answers.optString(it.key).isNotBlank() }

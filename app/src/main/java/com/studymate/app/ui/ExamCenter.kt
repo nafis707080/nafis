@@ -30,14 +30,16 @@ class ExamViewModel @Inject constructor(private val repo: ExamRepository, privat
   val exams = repo.exams
   var message by mutableStateOf("")
 
-  fun start(subject: String, count: Int, minutes: Int, onReady: (String) -> Unit) = viewModelScope.launch {
-    val pool = bank.questions.first().filter { it.type == "MCQ" && (subject.isBlank() || it.subject.equals(subject.trim(), true)) }
-    if (count < 1 || minutes < 1) message = "Enter a question count and minutes above 0"
-    else if (pool.size < count) message = "Only ${pool.size} MCQs available. Import more or ask for fewer."
+  fun start(subject: String, counts: Map<String, Int>, minutes: Int, onReady: (String) -> Unit) = viewModelScope.launch {
+    val all = bank.questions.first().filter { subject.isBlank() || it.subject.equals(subject.trim(), true) }
+    val short = counts.filter { (type, n) -> all.count { it.type == type } < n }
+    if (counts.values.any { it < 0 } || counts.values.sum() < 1 || minutes < 1) message = "Enter at least one question and minutes above 0"
+    else if (short.isNotEmpty()) message = "Not enough questions. Available: " +
+      short.keys.joinToString { type -> "$type ${all.count { it.type == type }}" }
     else {
-      val picked = pool.shuffled().take(count)
+      val picked = counts.flatMap { (type, n) -> all.filter { it.type == type }.shuffled().take(n) }
       val id = UUID.randomUUID().toString()
-      repo.create(Exam(id, "${subject.ifBlank { "Mixed" }} MCQ exam", JSONArray(picked.map { JSONObject(it.json) }).toString(),
+      repo.create(Exam(id, "${subject.ifBlank { "Mixed" }} exam", JSONArray(picked.map { JSONObject(it.json) }).toString(),
         "{}", System.currentTimeMillis() + minutes * 60_000L, false, 0.0, picked.sumOf { it.marks }))
       message = ""
       onReady(id)
@@ -45,10 +47,17 @@ class ExamViewModel @Inject constructor(private val repo: ExamRepository, privat
   }
 
   fun choose(exam: Exam, index: Int, label: String, multiple: Boolean) = viewModelScope.launch {
-    val answers = JSONObject(exam.answers)
-    val old = chosenLabels(answers, index)
-    val new = if (!multiple) setOf(label) else if (label in old) old - label else old + label
-    repo.save(exam.id, answers.put("$index", JSONArray(new.toList())).toString())
+    repo.edit(exam.id, false) { answers ->
+      val old = chosenLabels(answers, index)
+      val new = if (!multiple) setOf(label) else if (label in old) old - label else old + label
+      answers.put("$index", JSONArray(new.toList()))
+    }
+  }
+
+  fun write(id: String, key: String, value: String) = viewModelScope.launch { repo.edit(id, false) { it.put(key, value) } }
+
+  fun mark(id: String, key: String, marks: Double, feedback: String) = viewModelScope.launch {
+    repo.edit(id, true) { it.put("m:$key", marks).put("f:$key", feedback) }
   }
 
   fun submit(id: String) = viewModelScope.launch { repo.submit(id) }
@@ -60,25 +69,29 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
   var openId by rememberSaveable { mutableStateOf("") }
   var subject by rememberSaveable { mutableStateOf("") }
   var count by rememberSaveable { mutableStateOf("10") }
+  var cq by rememberSaveable { mutableStateOf("0") }
+  var sq by rememberSaveable { mutableStateOf("0") }
   var minutes by rememberSaveable { mutableStateOf("10") }
   val exam = exams.firstOrNull { it.id == openId }
   if (exam != null) {
     BackHandler { openId = "" }
-    if (exam.submitted) Result(exam) { openId = "" } else Running(exam, vm)
+    if (exam.submitted) Result(exam, vm) { openId = "" } else Running(exam, vm)
     return
   }
   LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
     item {
-      Text("New random MCQ exam", style = MaterialTheme.typography.titleMedium)
+      Text("New random exam", style = MaterialTheme.typography.titleMedium)
       OutlinedTextField(subject, { subject = it }, Modifier.fillMaxWidth(), label = { Text("Subject (empty = all)") })
-      OutlinedTextField(count, { count = it }, Modifier.fillMaxWidth(), label = { Text("Number of questions") })
+      OutlinedTextField(count, { count = it }, Modifier.fillMaxWidth(), label = { Text("MCQ questions") })
+      OutlinedTextField(cq, { cq = it }, Modifier.fillMaxWidth(), label = { Text("CQ questions") })
+      OutlinedTextField(sq, { sq = it }, Modifier.fillMaxWidth(), label = { Text("SQ questions") })
       OutlinedTextField(minutes, { minutes = it }, Modifier.fillMaxWidth(), label = { Text("Minutes") })
-      Button({ vm.start(subject, count.toIntOrNull() ?: 0, minutes.toIntOrNull() ?: 0) { openId = it } }) { Text("Start exam") }
+      Button({ vm.start(subject, mapOf("MCQ" to (count.toIntOrNull() ?: -1), "CQ" to (cq.toIntOrNull() ?: -1), "SQ" to (sq.toIntOrNull() ?: -1)), minutes.toIntOrNull() ?: 0) { openId = it } }) { Text("Start exam") }
       if (vm.message.isNotEmpty()) Text(vm.message, color = MaterialTheme.colorScheme.error)
     }
     items(exams, key = { it.id }) { e ->
       ListItem(headlineContent = { Text(e.title) },
-        supportingContent = { Text(if (e.submitted) "Score ${e.score} / ${e.total}" else "In progress") },
+        supportingContent = { Text(if (!e.submitted) "In progress" else if (pending(e.questions(), JSONObject(e.answers))) "Pending evaluation" else "Score ${e.score} / ${e.total}") },
         trailingContent = { TextButton({ openId = e.id }) { Text(if (e.submitted) "Review" else "Resume") } })
     }
   }
@@ -108,10 +121,10 @@ private fun Running(exam: Exam, vm: ExamViewModel) {
       Text("Time left %d:%02d".format(seconds / 60, seconds % 60), style = MaterialTheme.typography.titleLarge)
       LazyRow {
         items(questions.size) { i ->
-          TextButton({ index = i }) { Text((if (chosenLabels(answers, i).isEmpty()) "${i + 1}" else "${i + 1} ✓")) }
+          TextButton({ index = i }) { Text((if (!answered(questions[i], i, answers)) "${i + 1}" else "${i + 1} ✓")) }
         }
       }
-      Text("${index + 1}. ${q.optString("question")}", Modifier.padding(vertical = 8.dp))
+      Text("${index + 1}. ${q.optString(if (q.optString("type") == "CQ") "stimulus" else "question")}", Modifier.padding(vertical = 8.dp))
     }
     items(q.optJSONArray("options").objects().filterNotNull()) { o ->
       val label = o.optString("label")
@@ -120,6 +133,11 @@ private fun Running(exam: Exam, vm: ExamViewModel) {
         else RadioButton(label in chosen, { vm.choose(exam, index, label, false) })
         Text("$label. ${o.optString("text")}")
       }
+    }
+    items(writtenParts(q, index), key = { it.key }) { part ->
+      var text by remember(exam.id, part.key) { mutableStateOf(answers.optString(part.key)) }
+      OutlinedTextField(text, { text = it; vm.write(exam.id, part.key, it) }, Modifier.fillMaxWidth(),
+        label = { Text("${part.prompt} [${part.max}]") }, minLines = 3)
     }
     item {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,7 +148,7 @@ private fun Running(exam: Exam, vm: ExamViewModel) {
     }
   }
   if (confirm) {
-    val unanswered = questions.indices.count { chosenLabels(answers, it).isEmpty() }
+    val unanswered = questions.indices.count { !answered(questions[it], it, answers) }
     AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Submit exam?") },
       text = { Text("$unanswered unanswered") },
       confirmButton = { TextButton({ confirm = false; vm.submit(exam.id) }) { Text("Submit") } },
@@ -139,23 +157,42 @@ private fun Running(exam: Exam, vm: ExamViewModel) {
 }
 
 @Composable
-private fun Result(exam: Exam, onClose: () -> Unit) {
+private fun Result(exam: Exam, vm: ExamViewModel, onClose: () -> Unit) {
   val answers = JSONObject(exam.answers)
   LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
     item {
-      Text("Score ${exam.score} / ${exam.total}", style = MaterialTheme.typography.headlineSmall)
+      Text((if (pending(exam.questions(), answers)) "Pending evaluation: " else "Score ") + "${exam.score} / ${exam.total}", style = MaterialTheme.typography.headlineSmall)
       TextButton(onClose) { Text("Back to exams") }
     }
     itemsIndexed(exam.questions()) { i, q ->
       Column(Modifier.padding(vertical = 8.dp)) {
-        Text("${i + 1}. ${q.optString("question")}")
+        Text("${i + 1}. ${q.optString(if (q.optString("type") == "CQ") "stimulus" else "question")}")
+        if (q.optString("type") == "MCQ") {
         q.optJSONArray("options").objects().filterNotNull().forEach {
           Text("${it.optString("label")}. ${it.optString("text")}")
         }
         Text("Your answer: ${chosenLabels(answers, i).joinToString().ifEmpty { "none" }}. Correct: ${correctLabels(q).joinToString()}")
+        }
+        writtenParts(q, i).forEach { part -> Marking(exam, part, answers, vm) }
         if (q.optString("explanation").isNotBlank()) Text(q.optString("explanation"))
         HorizontalDivider()
       }
     }
+  }
+}
+
+@Composable
+private fun Marking(exam: Exam, part: WrittenPart, answers: JSONObject, vm: ExamViewModel) {
+  var marks by rememberSaveable(exam.id, part.key) { mutableStateOf(answers.optString("m:${part.key}")) }
+  var feedback by rememberSaveable(exam.id, part.key + "f") { mutableStateOf(answers.optString("f:${part.key}")) }
+  val value = marks.toDoubleOrNull()
+  Text("${part.prompt} [${part.max}]", style = MaterialTheme.typography.titleSmall)
+  Text("Answer: ${answers.optString(part.key).ifBlank { "none" }}")
+  Text("Model answer: ${part.model}")
+  OutlinedTextField(marks, { marks = it }, label = { Text("Marks given") })
+  OutlinedTextField(feedback, { feedback = it }, label = { Text("Feedback") })
+  val saved = answers.has("m:${part.key}") && value == answers.optDouble("m:${part.key}") && feedback == answers.optString("f:${part.key}")
+  Button({ vm.mark(exam.id, part.key, value ?: 0.0, feedback) }, enabled = value != null && value >= 0 && value <= part.max && !saved) {
+    Text(if (saved) "Saved" else "Save marks")
   }
 }
