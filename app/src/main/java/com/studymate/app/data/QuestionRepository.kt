@@ -42,8 +42,12 @@ class QuestionRepository @Inject constructor(private val db: StudyDatabase) {
 
   suspend fun save(p: Parsed, old: Question?) = db.withTransaction {
     if (old != null) dao.delete(old)
-    insert(p, old?.uid ?: UUID.randomUUID().toString(), old?.createdAt ?: System.currentTimeMillis())
+    val uid = old?.uid ?: UUID.randomUUID().toString()
+    insert(p, uid, old?.createdAt ?: System.currentTimeMillis())
+    if (old?.favourite == true) dao.toggleFavourite(uid)
   }
+
+  suspend fun toggleFavourite(q: Question) = dao.toggleFavourite(q.uid)
 
   suspend fun delete(q: Question) = dao.delete(q)
 

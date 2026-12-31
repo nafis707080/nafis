@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.Flow
 @Entity(tableName = "questions", indices = [Index("externalId")])
 data class Question(@PrimaryKey val uid: String, val externalId: String, val type: String, val text: String,
   val className: String, val subject: String, val chapter: String, val board: String, val year: Int,
-  val difficulty: String, val marks: Double, val json: String, val createdAt: Long)
+  val difficulty: String, val marks: Double, val json: String, val createdAt: Long,
+  @ColumnInfo(defaultValue = "0") val favourite: Boolean = false)
 
 @Entity(tableName = "question_options", primaryKeys = ["questionId", "position"],
   foreignKeys = [ForeignKey(entity = Question::class, parentColumns = ["uid"], childColumns = ["questionId"], onDelete = ForeignKey.CASCADE)])
@@ -30,4 +31,5 @@ interface QuestionDao {
   @Insert suspend fun insertSubparts(s: List<CqSubpart>)
   @Insert suspend fun insertRecord(r: ImportRecord)
   @Delete suspend fun delete(q: Question)
+  @Query("UPDATE questions SET favourite = NOT favourite WHERE uid = :id") suspend fun toggleFavourite(id: String)
 }

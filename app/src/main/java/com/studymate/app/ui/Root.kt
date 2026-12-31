@@ -58,26 +58,24 @@ fun StudyMateRoot() {
       }
     ) { pad ->
       NavHost(nav, Dest.Home.name, Modifier.padding(pad).fillMaxSize()) {
-        composable(Dest.Home.name) { Home() }
+        composable(Dest.Home.name) {
+          Dashboard { tab ->
+            nav.navigate(tab) {
+              popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+              launchSingleTop = true; restoreState = true
+            }
+          }
+        }
         composable(Dest.Exams.name) { ExamCenter() }
         composable(Dest.Library.name) { Library() }
         composable(Dest.Tuition.name) { Tuition() }
-        composable(Dest.More.name) { BackupScreen() }
+        composable(Dest.More.name) { Column { BackupScreen(); Reports() } }
       }
     }
   }
 }
 
 @Composable private fun Empty(text: String) = Text(text, Modifier.padding(24.dp))
-
-@Composable
-private fun Home(vm: AcademicViewModel = hiltViewModel()) {
-  val classes by vm.classes.collectAsState(emptyList())
-  LazyColumn(Modifier.fillMaxSize()) {
-    item { TuitionSummary() }
-    items(classes, key = { it.id }) { ListItem(headlineContent = { Text(it.name) }) }
-  }
-}
 
 @Composable
 private fun Library() {

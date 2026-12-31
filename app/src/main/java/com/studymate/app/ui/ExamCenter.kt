@@ -1,6 +1,9 @@
 package com.studymate.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -125,6 +128,13 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
     }
     return
   }
+  val context = LocalContext.current
+  var paper by rememberSaveable { mutableStateOf("") }
+  val pdf = rememberLauncherForActivityResult(CreateDocument("application/pdf")) { uri ->
+    val e = exams.firstOrNull { it.id == paper }
+    if (uri != null && e != null) vm.message = try { writeExamPdf(context, uri, e); "PDF saved" }
+      catch (error: Exception) { "Failed: ${error.message}" }
+  }
   LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
     item {
       Text("Exam for")
@@ -152,7 +162,10 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
     items(exams, key = { it.id }) { e ->
       ListItem(headlineContent = { Text(e.title) },
         supportingContent = { Text(if (!e.submitted) "In progress" else if (pending(e.questions(), JSONObject(e.answers))) "Pending evaluation" else "Score ${e.score} / ${e.total} (${if (e.total > 0) (e.score * 100 / e.total).toInt() else 0}%)") },
-        trailingContent = { TextButton({ openId = e.id }) { Text(if (e.submitted) "Review" else "Resume") } })
+        trailingContent = { Row {
+          TextButton({ paper = e.id; pdf.launch("exam.pdf") }) { Text("PDF") }
+          TextButton({ openId = e.id }) { Text(if (e.submitted) "Review" else "Resume") }
+        } })
     }
   }
 }

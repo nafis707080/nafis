@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -88,6 +89,8 @@ class QuestionViewModel @Inject constructor(private val repo: QuestionRepository
     else task { repo.save(parsed, d.original); draft = null; message = "Question saved" }
   }
 
+  fun favourite(q: Question) = task { repo.toggleFavourite(q) }
+
   fun delete(q: Question) = task { repo.delete(q) }
 }
 
@@ -100,9 +103,11 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
   var open by remember { mutableStateOf("") }
   var deleting by remember { mutableStateOf<Question?>(null) }
   val words = search.trim().split(" ")
+  var filter by remember { mutableStateOf("All") }
   val shown = all.filter { q ->
     val haystack = "${q.text} ${q.type} class${q.className} ${q.subject} ${q.chapter} ${q.board} ${q.year} ${q.difficulty}"
-    words.all { haystack.contains(it, ignoreCase = true) }
+    words.all { haystack.contains(it, ignoreCase = true) } &&
+      (filter == "All" || filter == q.type || filter == q.difficulty || filter == "★" && q.favourite)
   }
   val pick = rememberLauncherForActivityResult(OpenDocument()) { it?.let(vm::open) }
   val export = rememberLauncherForActivityResult(CreateDocument("application/json")) { it?.let { uri -> vm.save(uri, shown) } }
@@ -149,6 +154,11 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
         Button({ vm.message = ""; vm.draft = draftOf(null) }) { Text("Add question") }
         TextButton({ showHistory = !showHistory }) { Text(if (showHistory) "Show questions" else "Import history") }
         if (vm.message.isNotEmpty()) Text(vm.message)
+        LazyRow {
+          items(listOf("All", "★", "MCQ", "CQ", "SQ", "EASY", "MEDIUM", "HARD")) { f ->
+            FilterChip(filter == f, { filter = f }, { Text(f) }, Modifier.padding(end = 4.dp))
+          }
+        }
         if (!showHistory) OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("Search text, subject, chapter, board, year") })
       }
     }
@@ -163,6 +173,7 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
         if (open == q.uid) Column(pad) {
           Text(details(q.json))
           TextButton({ vm.message = ""; vm.draft = draftOf(q) }) { Text("Edit") }
+          TextButton({ vm.favourite(q) }) { Text(if (q.favourite) "★ Remove favourite" else "☆ Favourite") }
           TextButton({ deleting = q }) { Text("Delete") }
         }
         HorizontalDivider()

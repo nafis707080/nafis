@@ -121,6 +121,7 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
             TextButton({ vm.mark(student.id, "Rescheduled") }) { Text("Rescheduled") }
           }
           Text("This month: $present of $held present")
+          AttendanceCalendar(days)
           ScheduleSection(student.id, schedules.filter { it.studentId == student.id }, { vm.addSlot(it) }, { vm.removeSlot(it) })
           OutlinedTextField(amount, { amount = it }, label = { Text("Payment amount (৳)") })
           OutlinedTextField(method, { method = it }, label = { Text("Method") })
