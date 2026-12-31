@@ -77,6 +77,17 @@ class QuestionViewModel @Inject constructor(private val repo: QuestionRepository
     message = "File saved"
   }
 
+  var draft by mutableStateOf<Draft?>(null)
+
+  fun saveDraft() {
+    val d = draft ?: return
+    if (busy) return
+    val result = d.validated()
+    val parsed = result.valid.firstOrNull()
+    if (parsed == null) message = result.errors.joinToString()
+    else task { repo.save(parsed, d.original); draft = null; message = "Question saved" }
+  }
+
   fun delete(q: Question) = task { repo.delete(q) }
 }
 
@@ -99,6 +110,11 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
   val pad = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
 
   if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+  val draft = vm.draft
+  if (draft != null) {
+    QuestionEditor(draft, vm.message, vm.busy, { vm.draft = it; if (it == null) vm.message = "" }, vm::saveDraft)
+    return
+  }
   val p = vm.preview
   if (p != null) {
     LazyColumn(Modifier.fillMaxSize()) {
@@ -130,6 +146,7 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
           TextButton({ export.launch("questions.json") }, enabled = shown.isNotEmpty()) { Text("Export ${shown.size}") }
           TextButton({ template.launch("template.json") }) { Text("Template") }
         }
+        Button({ vm.message = ""; vm.draft = draftOf(null) }) { Text("Add question") }
         TextButton({ showHistory = !showHistory }) { Text(if (showHistory) "Show questions" else "Import history") }
         if (vm.message.isNotEmpty()) Text(vm.message)
         if (!showHistory) OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("Search text, subject, chapter, board, year") })
@@ -145,6 +162,7 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
           supportingContent = { Text("${q.type}, ${q.subject}, ${q.chapter}, ${q.marks} marks") })
         if (open == q.uid) Column(pad) {
           Text(details(q.json))
+          TextButton({ vm.message = ""; vm.draft = draftOf(q) }) { Text("Edit") }
           TextButton({ deleting = q }) { Text("Delete") }
         }
         HorizontalDivider()

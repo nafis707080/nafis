@@ -22,19 +22,27 @@ class QuestionRepository @Inject constructor(private val db: StudyDatabase) {
     var skipped = 0
     for (p in result.valid) {
       if (p.id.isNotEmpty() && !seen.add(p.id) && skip) { skipped++; continue }
-      val j = p.json
-      val source = j.getJSONObject("source")
-      val uid = UUID.randomUUID().toString()
-      dao.insert(Question(uid, p.id, p.type, p.text, j.getString("class"), j.getString("subject"), j.getString("chapter"),
-        source.optString("board"), source.optInt("year"), j.getString("difficulty"), j.getDouble("marks"), j.toString(), System.currentTimeMillis()))
-      if (p.type == "MCQ") dao.insertOptions(j.optJSONArray("options").objects().filterNotNull().mapIndexed { i, o ->
-        QuestionOption(uid, i, o.getString("label"), o.getString("text"), o.getBoolean("is_correct")) })
-      if (p.type == "CQ") dao.insertSubparts(j.optJSONArray("subparts").objects().filterNotNull().map {
-        CqSubpart(uid, it.getString("label"), it.getString("question"), it.getDouble("marks"), it.optString("model_answer")) })
+      insert(p, UUID.randomUUID().toString(), System.currentTimeMillis())
       imported++
     }
     ImportRecord(UUID.randomUUID().toString(), file, System.currentTimeMillis(), result.total, imported, skipped, result.errors.size)
       .also { dao.insertRecord(it) }
+  }
+
+  private suspend fun insert(p: Parsed, uid: String, created: Long) {
+      val j = p.json
+      val source = j.getJSONObject("source")
+      dao.insert(Question(uid, p.id, p.type, p.text, j.getString("class"), j.getString("subject"), j.getString("chapter"),
+        source.optString("board"), source.optInt("year"), j.getString("difficulty"), j.getDouble("marks"), j.toString(), created))
+      if (p.type == "MCQ") dao.insertOptions(j.optJSONArray("options").objects().filterNotNull().mapIndexed { i, o ->
+        QuestionOption(uid, i, o.getString("label"), o.getString("text"), o.getBoolean("is_correct")) })
+      if (p.type == "CQ") dao.insertSubparts(j.optJSONArray("subparts").objects().filterNotNull().map {
+        CqSubpart(uid, it.getString("label"), it.getString("question"), it.getDouble("marks"), it.optString("model_answer")) })
+  }
+
+  suspend fun save(p: Parsed, old: Question?) = db.withTransaction {
+    if (old != null) dao.delete(old)
+    insert(p, old?.uid ?: UUID.randomUUID().toString(), old?.createdAt ?: System.currentTimeMillis())
   }
 
   suspend fun delete(q: Question) = dao.delete(q)
