@@ -1,6 +1,11 @@
 package com.studymate.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,6 +31,10 @@ class TuitionViewModel @Inject constructor(repo: TuitionRepository) : ViewModel(
   val students = dao.students()
   val attendance = dao.attendance()
   val payments = dao.payments()
+  val schedules = dao.schedules()
+  fun addSlot(s: Schedule) = viewModelScope.launch { dao.addSlot(s) }
+  fun removeSlot(s: Schedule) = viewModelScope.launch { dao.removeSlot(s) }
+  fun removePayment(p: Payment) = viewModelScope.launch { dao.removePayment(p) }
   fun save(s: Student) = viewModelScope.launch { dao.saveStudent(s) }
   fun mark(id: String, status: String) = viewModelScope.launch { dao.mark(Attendance(id, LocalDate.now().toString(), status)) }
   fun pay(id: String, amount: Long, method: String) = viewModelScope.launch {
@@ -42,9 +51,13 @@ fun TuitionSummary(vm: TuitionViewModel = hiltViewModel()) {
   val payments by vm.payments.collectAsState(emptyList())
   val active = students.filter { it.active }
   val month = YearMonth.now().toString()
+  val schedules by vm.schedules.collectAsState(emptyList())
+  val today = schedules.filter { it.day == LocalDate.now().dayOfWeek.value }
+    .mapNotNull { s -> active.firstOrNull { it.id == s.studentId }?.let { "${s.startTime} ${it.name}" } }
   Card(Modifier.fillMaxWidth().padding(16.dp)) {
     Column(Modifier.padding(16.dp)) {
       Text("Active students: ${active.size}")
+      Text("Today's classes: ${today.joinToString().ifEmpty { "none" }}")
       Text("Outstanding: ৳${active.sumOf { due(it, payments).coerceAtLeast(0) }}")
       Text("Received this month: ৳${payments.filter { it.date.startsWith(month) }.sumOf { it.amount }}")
     }
@@ -57,6 +70,20 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
   val attendance by vm.attendance.collectAsState(emptyList())
   val payments by vm.payments.collectAsState(emptyList())
   var openId by rememberSaveable { mutableStateOf("") }
+  val schedules by vm.schedules.collectAsState(emptyList())
+  var removing by remember { mutableStateOf<Payment?>(null) }
+  var invoiceId by rememberSaveable { mutableStateOf("") }
+  var note by remember { mutableStateOf("") }
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val invoice = rememberLauncherForActivityResult(CreateDocument("application/pdf")) { uri ->
+    val p = payments.firstOrNull { it.id == invoiceId }
+    val s = students.firstOrNull { it.id == p?.studentId }
+    if (uri != null && p != null && s != null) scope.launch {
+      note = try { withContext(Dispatchers.IO) { writeInvoice(context, uri, s, p, due(s, payments)) }; "Invoice saved" }
+      catch (e: Exception) { "Could not save invoice: ${e.message}" }
+    }
+  }
   var editing by remember { mutableStateOf<Student?>(null) }
   val pad = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
   val student = students.firstOrNull { it.id == openId }
@@ -79,7 +106,7 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
     val days = attendance.filter { it.studentId == student.id }
     val month = days.filter { it.date.startsWith(YearMonth.now().toString()) }
     val present = month.count { it.status == "Present" }
-    val held = month.count { it.status != "Cancelled" }
+    val held = month.count { it.status == "Present" || it.status == "Absent" }
     LazyColumn(Modifier.fillMaxSize()) {
       item {
         Column(pad) {
@@ -91,17 +118,34 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
           Row {
             TextButton({ vm.mark(student.id, "Absent") }) { Text("Absent") }
             TextButton({ vm.mark(student.id, "Cancelled") }) { Text("Cancelled") }
+            TextButton({ vm.mark(student.id, "Rescheduled") }) { Text("Rescheduled") }
           }
           Text("This month: $present of $held present")
+          ScheduleSection(student.id, schedules.filter { it.studentId == student.id }, { vm.addSlot(it) }, { vm.removeSlot(it) })
           OutlinedTextField(amount, { amount = it }, label = { Text("Payment amount (৳)") })
           OutlinedTextField(method, { method = it }, label = { Text("Method") })
           val value = amount.toLongOrNull() ?: 0L
           Button({ vm.pay(student.id, value, method); amount = "" }, enabled = value > 0) { Text("Record payment") }
         }
       }
-      items(payments.filter { it.studentId == student.id }) { Text("${it.date}: ৳${it.amount}, ${it.method}", pad) }
+      item { if (note.isNotEmpty()) Text(note, pad) }
+      items(payments.filter { it.studentId == student.id }) { p ->
+        Column(pad) {
+          Text("${p.date}: ৳${p.amount}, ${p.method}")
+          Row {
+            TextButton({ invoiceId = p.id; invoice.launch("invoice-${p.date}.pdf") }) { Text("PDF invoice") }
+            TextButton({ removing = p }) { Text("Delete") }
+          }
+        }
+      }
       items(days) { Text("${it.date}: ${it.status}", pad) }
     }
+  }
+
+  removing?.let { p ->
+    AlertDialog(onDismissRequest = { removing = null }, title = { Text("Delete payment of ৳${p.amount}?") },
+      confirmButton = { TextButton({ vm.removePayment(p); removing = null }) { Text("Delete") } },
+      dismissButton = { TextButton({ removing = null }) { Text("Cancel") } })
   }
 
   editing?.let { s ->

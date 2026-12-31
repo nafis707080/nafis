@@ -14,8 +14,15 @@ data class Attendance(val studentId: String, val date: String, val status: Strin
 @Entity(tableName = "payments")
 data class Payment(@PrimaryKey val id: String, val studentId: String, val amount: Long, val date: String, val method: String)
 
+@Entity(tableName = "schedules")
+data class Schedule(@PrimaryKey val id: String, val studentId: String, val day: Int, val startTime: String, val endTime: String)
+
 @Dao
 interface TuitionDao {
+  @Query("SELECT * FROM schedules ORDER BY startTime") fun schedules(): Flow<List<Schedule>>
+  @Insert suspend fun addSlot(s: Schedule)
+  @Delete suspend fun removeSlot(s: Schedule)
+  @Delete suspend fun removePayment(p: Payment)
   @Query("SELECT * FROM students ORDER BY active DESC, name") fun students(): Flow<List<Student>>
   @Query("SELECT * FROM attendance ORDER BY date DESC") fun attendance(): Flow<List<Attendance>>
   @Query("SELECT * FROM payments ORDER BY date DESC") fun payments(): Flow<List<Payment>>
