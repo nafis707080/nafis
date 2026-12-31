@@ -59,10 +59,10 @@ fun StudyMateRoot() {
     ) { pad ->
       NavHost(nav, Dest.Home.name, Modifier.padding(pad).fillMaxSize()) {
         composable(Dest.Home.name) { Home() }
-        composable(Dest.Exams.name) { Empty("No exams yet. Exam Center arrives in Milestone 3.") }
+        composable(Dest.Exams.name) { ExamCenter() }
         composable(Dest.Library.name) { Library() }
-        composable(Dest.Tuition.name) { Empty("No students yet. Tuition Manager arrives in Milestone 5.") }
-        composable(Dest.More.name) { Empty("Your data stays on this phone. Backup arrives in Milestone 6.") }
+        composable(Dest.Tuition.name) { Tuition() }
+        composable(Dest.More.name) { BackupScreen() }
       }
     }
   }
@@ -74,6 +74,7 @@ fun StudyMateRoot() {
 private fun Home(vm: AcademicViewModel = hiltViewModel()) {
   val classes by vm.classes.collectAsState(emptyList())
   LazyColumn(Modifier.fillMaxSize()) {
+    item { TuitionSummary() }
     items(classes, key = { it.id }) { ListItem(headlineContent = { Text(it.name) }) }
   }
 }

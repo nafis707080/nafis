@@ -11,7 +11,16 @@ import javax.inject.*
 @Module @InstallIn(SingletonComponent::class)
 object DatabaseModule {
   @Provides @Singleton fun database(@ApplicationContext c: Context): StudyDatabase =
-    Room.databaseBuilder(c, StudyDatabase::class.java, "studymate.db").build()
+    Room.databaseBuilder(c, StudyDatabase::class.java, "studymate.db").addMigrations(object : androidx.room.migration.Migration(2, 3) {
+      override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) = db.execSQL(
+        "CREATE TABLE IF NOT EXISTS `exams` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `snapshot` TEXT NOT NULL, `answers` TEXT NOT NULL, `endAt` INTEGER NOT NULL, `submitted` INTEGER NOT NULL, `score` REAL NOT NULL, `total` REAL NOT NULL, PRIMARY KEY(`id`))")
+    }, object : androidx.room.migration.Migration(3, 4) {
+      override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `students` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `phone` TEXT NOT NULL, `className` TEXT NOT NULL, `fee` INTEGER NOT NULL, `joined` TEXT NOT NULL, `active` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `attendance` (`studentId` TEXT NOT NULL, `date` TEXT NOT NULL, `status` TEXT NOT NULL, PRIMARY KEY(`studentId`, `date`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `payments` (`id` TEXT NOT NULL, `studentId` TEXT NOT NULL, `amount` INTEGER NOT NULL, `date` TEXT NOT NULL, `method` TEXT NOT NULL, PRIMARY KEY(`id`))")
+      }
+    }).build()
 }
 
 class AcademicRepository @Inject constructor(private val db: StudyDatabase) {
