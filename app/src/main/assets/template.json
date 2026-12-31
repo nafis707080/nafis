@@ -1,0 +1,13 @@
+{"schema_version":"1.0",
+ "collection":{"title":"Physics Chapter 1","class":"11","subject":"Physics","chapter":"Measurement","source":"BOARD","board":"Dhaka Board","year":2025},
+ "questions":[
+  {"id":"PHY11-001","type":"MCQ","question":"What is the SI unit of force?","answer_mode":"SINGLE",
+   "options":[{"label":"A","text":"Joule","is_correct":false},{"label":"B","text":"Newton","is_correct":true},{"label":"C","text":"Watt","is_correct":false}],
+   "explanation":"Force is measured in newtons.","marks":1,"negative_marks":0,"difficulty":"EASY"},
+  {"id":"PHY11-002","type":"SQ","question":"পরিমাপ কাকে বলে?","model_answer":"একটি আদর্শ এককের সাথে তুলনা করা।","marks":2},
+  {"id":"PHY11-003","type":"CQ","stimulus":"A student measures a rod with a scale.","subparts":[
+   {"label":"ক","question":"What is a unit?","marks":1,"model_answer":"A standard of measurement."},
+   {"label":"খ","question":"Why are units needed?","marks":2,"model_answer":"To compare quantities."},
+   {"label":"গ","question":"How is the rod measured?","marks":3,"model_answer":"By comparing it with the scale."},
+   {"label":"ঘ","question":"Analyse the possible errors.","marks":4,"model_answer":"Zero error and parallax."}]}
+ ]}

@@ -1,0 +1,44 @@
+package com.studymate.app.data
+
+import androidx.room.withTransaction
+import java.util.UUID
+import javax.inject.Inject
+import org.json.JSONArray
+import org.json.JSONObject
+
+class QuestionRepository @Inject constructor(private val db: StudyDatabase) {
+  private val dao = db.questions()
+  val questions = dao.all()
+  val history = dao.history()
+
+  suspend fun duplicates(items: List<Parsed>): Int {
+    val seen = dao.externalIds().toMutableSet()
+    return items.count { it.id.isNotEmpty() && !seen.add(it.id) }
+  }
+
+  suspend fun import(file: String, result: ParseResult, skip: Boolean): ImportRecord = db.withTransaction {
+    val seen = dao.externalIds().toMutableSet()
+    var imported = 0
+    var skipped = 0
+    for (p in result.valid) {
+      if (p.id.isNotEmpty() && !seen.add(p.id) && skip) { skipped++; continue }
+      val j = p.json
+      val source = j.getJSONObject("source")
+      val uid = UUID.randomUUID().toString()
+      dao.insert(Question(uid, p.id, p.type, p.text, j.getString("class"), j.getString("subject"), j.getString("chapter"),
+        source.optString("board"), source.optInt("year"), j.getString("difficulty"), j.getDouble("marks"), j.toString(), System.currentTimeMillis()))
+      if (p.type == "MCQ") dao.insertOptions(j.optJSONArray("options").objects().filterNotNull().mapIndexed { i, o ->
+        QuestionOption(uid, i, o.getString("label"), o.getString("text"), o.getBoolean("is_correct")) })
+      if (p.type == "CQ") dao.insertSubparts(j.optJSONArray("subparts").objects().filterNotNull().map {
+        CqSubpart(uid, it.getString("label"), it.getString("question"), it.getDouble("marks"), it.optString("model_answer")) })
+      imported++
+    }
+    ImportRecord(UUID.randomUUID().toString(), file, System.currentTimeMillis(), result.total, imported, skipped, result.errors.size)
+      .also { dao.insertRecord(it) }
+  }
+
+  suspend fun delete(q: Question) = dao.delete(q)
+
+  fun export(items: List<Question>): String = JSONObject().put("schema_version", "1.0")
+    .put("questions", JSONArray(items.map { JSONObject(it.json) })).toString(2)
+}
