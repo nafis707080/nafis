@@ -15,10 +15,12 @@ import org.json.JSONObject
 
 // Parents come before children, so inserts respect foreign keys.
 private val TABLES = listOf("classes", "subjects", "chapters", "questions", "question_options", "cq_subparts",
-    "import_history", "exams", "students", "attendance", "payments")
-private const val SCHEMA = 4
+    "import_history", "exams", "students", "attendance", "payments", "notes")
+private const val SCHEMA = 5
+private val FILE_ENTRY = Regex("attachments/[A-Za-z0-9-]+(\\.[a-z0-9]+)?")
 
-class BackupRepository @Inject constructor(private val db: StudyDatabase) {
+class BackupRepository @Inject constructor(private val db: StudyDatabase,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context) {
     suspend fun write(out: OutputStream) {
         val tables = JSONObject()
         db.withTransaction {
@@ -44,18 +46,31 @@ class BackupRepository @Inject constructor(private val db: StudyDatabase) {
             it.putNextEntry(ZipEntry("data.json"))
             it.write(root.toString().toByteArray())
             it.closeEntry()
+            java.io.File(context.filesDir, "attachments").listFiles()?.forEach { file ->
+                it.putNextEntry(ZipEntry("attachments/${file.name}"))
+                file.inputStream().use { source -> source.copyTo(it) }
+                it.closeEntry()
+            }
         }
     }
 
     suspend fun restore(input: InputStream) {
-        val text = ZipInputStream(input).use {
+        val temp = java.io.File(context.cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
+        var text = ""
+        ZipInputStream(input).use {
             require(it.nextEntry?.name == "data.json") { "This is not a StudyMate backup" }
-            it.readBytes().decodeToString()
+            text = it.readBytes().decodeToString()
+            while (true) {
+                val entry = it.nextEntry ?: break
+                require(FILE_ENTRY.matches(entry.name)) { "Unexpected file in backup" }
+                java.io.File(temp, entry.name.substringAfter('/')).outputStream().use { target -> it.copyTo(target) }
+            }
         }
         val root = JSONObject(text)
-        require(root.optString("app") == "StudyMate" && root.optInt("schema") == SCHEMA) { "Backup is from a different version" }
+        require(root.optString("app") == "StudyMate" && root.optInt("schema") in 4..SCHEMA) { "Backup is from a different version" }
         val tables = root.getJSONObject("tables")
-        val data = TABLES.associateWith { tables.getJSONArray(it) }
+        val data = TABLES.associateWith {
+            if (it == "notes" && root.getInt("schema") == 4) JSONArray() else tables.getJSONArray(it) }
         // Any failure inside the transaction keeps the existing data.
         db.withTransaction {
             val sql = db.openHelper.writableDatabase
@@ -77,5 +92,7 @@ class BackupRepository @Inject constructor(private val db: StudyDatabase) {
                 }
             }
         }
+        temp.copyRecursively(java.io.File(context.filesDir, "attachments"), overwrite = true)
+        temp.deleteRecursively()
     }
 }

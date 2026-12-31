@@ -85,6 +85,6 @@ private fun Library() {
   val names = listOf("Notes", "Question Bank")
   Column {
     TabRow(selected) { names.forEachIndexed { i, n -> Tab(selected == i, { selected = i }, text = { Text(n) }) } }
-    if (selected == 0) Empty("No notes yet. Notes arrive in Milestone 4.") else QuestionBank()
+    if (selected == 0) NotesLibrary() else QuestionBank()
   }
 }
