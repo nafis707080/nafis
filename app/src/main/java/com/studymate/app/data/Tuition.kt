@@ -7,11 +7,17 @@ import kotlinx.coroutines.flow.Flow
 @Entity(tableName = "students")
 data class Student(@PrimaryKey val id: String, val name: String, val phone: String, val className: String,
   val fee: Long, val joined: String, val active: Boolean,
-  @ColumnInfo(defaultValue = "''") val subjects: String = "")
+  @ColumnInfo(defaultValue = "''") val subjects: String = "",
+  @ColumnInfo(defaultValue = "''") val address: String = "",
+  @ColumnInfo(defaultValue = "''") val fatherPhone: String = "",
+  @ColumnInfo(defaultValue = "''") val motherPhone: String = "")
 
 @Entity(tableName = "attendance", primaryKeys = ["studentId", "date"])
 data class Attendance(val studentId: String, val date: String, val status: String,
-  @ColumnInfo(defaultValue = "''") val time: String = "")
+  @ColumnInfo(defaultValue = "''") val time: String = "",
+  @ColumnInfo(defaultValue = "''") val newDate: String = "",
+  @ColumnInfo(defaultValue = "''") val newStart: String = "",
+  @ColumnInfo(defaultValue = "''") val newEnd: String = "")
 
 @Entity(tableName = "payments")
 data class Payment(@PrimaryKey val id: String, val studentId: String, val amount: Long, val date: String, val method: String)

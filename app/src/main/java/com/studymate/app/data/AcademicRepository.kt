@@ -34,6 +34,15 @@ object DatabaseModule {
         db.execSQL("ALTER TABLE `students` ADD COLUMN `subjects` TEXT NOT NULL DEFAULT ''")
         db.execSQL("ALTER TABLE `attendance` ADD COLUMN `time` TEXT NOT NULL DEFAULT ''")
       }
+    }, object : androidx.room.migration.Migration(8, 9) {
+      override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `students` ADD COLUMN `address` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `students` ADD COLUMN `fatherPhone` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `students` ADD COLUMN `motherPhone` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `attendance` ADD COLUMN `newDate` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `attendance` ADD COLUMN `newStart` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `attendance` ADD COLUMN `newEnd` TEXT NOT NULL DEFAULT ''")
+      }
     }).build()
 }
 

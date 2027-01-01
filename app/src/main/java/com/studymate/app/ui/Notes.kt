@@ -10,6 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,6 +43,13 @@ class NotesViewModel @Inject constructor(repo: NoteRepository,
   val notes = dao.all()
   var draft by mutableStateOf<Note?>(null)
   var message by mutableStateOf("")
+  var editing by mutableStateOf(false)
+
+  /** While editing, changes wait for Save. In reading mode they are stored at once. */
+  fun update(n: Note) {
+    draft = n
+    if (!editing) viewModelScope.launch { dao.save(n) }
+  }
 
   fun attach(uri: Uri) = viewModelScope.launch {
     try {
@@ -55,7 +65,7 @@ class NotesViewModel @Inject constructor(repo: NoteRepository,
         context.contentResolver.openInputStream(uri)!!.use { input -> File(dir, stored).outputStream().use { input.copyTo(it) } }
         JSONObject().put("file", stored).put("name", name).put("type", type)
       }
-      draft?.let { draft = it.copy(files = JSONArray(it.files).put(file).toString()) }
+      draft?.let { update(it.copy(files = JSONArray(it.files).put(file).toString())) }
     } catch (e: Exception) { message = "Could not attach: ${e.message}" }
   }
 
@@ -71,7 +81,7 @@ class NotesViewModel @Inject constructor(repo: NoteRepository,
 
   fun save() = viewModelScope.launch {
     draft?.let { dao.save(it.copy(modifiedAt = System.currentTimeMillis())) }
-    draft = null
+    editing = false
   }
 
   fun delete(n: Note) = viewModelScope.launch {
@@ -81,66 +91,131 @@ class NotesViewModel @Inject constructor(repo: NoteRepository,
   }
 }
 
+private val categories = (1..12).map { "$it" } + listOf("Admission", "Honours", "BCS")
+private fun classKey(value: String) = value.removePrefix("Class ").trim().let { if (it in categories) it else "Other" }
+private fun chapterNo(value: String) = value.takeWhile { it.isDigit() }.toIntOrNull()?.takeIf { it in 1..25 } ?: 0
+private fun chapterTitle(value: String) = if (chapterNo(value) == 0) value else value.dropWhile { it.isDigit() }.trim(' ', '-')
+private fun listedSubjects(key: String) = key.toIntOrNull()?.let { grade ->
+  listOf("বিজ্ঞান", "মানবিক", "ব্যবসায় শিক্ষা").flatMap { subjectsFor(grade, it) }.distinct() } ?: emptyList()
+
+@Composable
+private fun Chips(options: List<String>, value: String, onChange: (String) -> Unit) = LazyRow {
+  items(options) { FilterChip(value == it, { onChange(it) }, { Text(it) }, Modifier.padding(end = 4.dp)) }
+}
+
 @Composable
 fun NotesLibrary(vm: NotesViewModel = hiltViewModel()) {
   val notes by vm.notes.collectAsState(emptyList())
-  var search by remember { mutableStateOf("") }
-  var favourites by remember { mutableStateOf(false) }
-  var deleting by remember { mutableStateOf<Note?>(null) }
+  var category by rememberSaveable { mutableStateOf("1") }
+  var subject by rememberSaveable { mutableStateOf("All") }
+  var favourites by rememberSaveable { mutableStateOf(false) }
+  var deleting by remember { mutableStateOf(false) }
+  var removing by remember { mutableStateOf(false) }
+  var selected by remember { mutableStateOf(setOf<String>()) }
   val pick = rememberLauncherForActivityResult(OpenDocument()) { it?.let { uri -> vm.attach(uri) } }
   val pad = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
   val d = vm.draft
 
   if (d == null) {
-    val shown = notes.filter {
-      (!favourites || it.favourite) && "class ${it.className} ${it.subject} ${it.chapter} ${it.title} ${it.body}".contains(search.trim(), true)
-    }
+    val inClass = notes.filter { classKey(it.className) == category }
+    val shown = inClass.filter { (subject == "All" || it.subject == subject) && (!favourites || it.favourite) }
     LazyColumn(Modifier.fillMaxSize()) {
       item {
-        Button({
-          val now = System.currentTimeMillis()
-          vm.draft = Note(UUID.randomUUID().toString(), "", "", "", "", "", "[]", false, now, now)
-          vm.message = ""
-        }, pad) { Text("Add note") }
-        OutlinedTextField(search, { search = it }, pad, label = { Text("Search notes") })
-        TextButton({ favourites = !favourites }) { Text(if (favourites) "Show all" else "Show favourites") }
+        Column(pad) {
+          Chips(categories + "Other", category) { category = it; subject = "All" }
+          Chips(listOf("All") + (listedSubjects(category) + inClass.map { it.subject }).distinct(), subject) { subject = it }
+          FilterChip(favourites, { favourites = !favourites }, { Text("★ Favourites") })
+          Button({
+            val now = System.currentTimeMillis()
+            vm.editing = true
+            vm.draft = Note(UUID.randomUUID().toString(), if (category == "Other") "" else category,
+              if (subject == "All") "" else subject, "1", "", "", "[]", false, now, now)
+          }) { Text("Add note") }
+          if (shown.isEmpty()) Text("No notes here yet.")
+        }
       }
-      items(shown, key = { it.id }) {
-        ListItem(modifier = Modifier.clickable { vm.draft = it; vm.message = "" },
-          headlineContent = { Text((if (it.favourite) "★ " else "") + it.title) },
-          supportingContent = { Text("Class ${it.className} / ${it.subject} / ${it.chapter}") })
-      }
+      shown.groupBy { it.subject to it.chapter }.entries
+        .sortedWith(compareBy({ it.key.first }, { chapterNo(it.key.second) })).forEach { (key, list) ->
+          item {
+            val number = chapterNo(key.second)
+            Text((if (subject == "All") "${key.first}: " else "") +
+              (if (number == 0) key.second.ifEmpty { "No chapter" } else "Chapter %02d - %s".format(number, chapterTitle(key.second))),
+              pad, style = MaterialTheme.typography.titleMedium)
+          }
+          items(list, key = { it.id }) {
+            ListItem(modifier = Modifier.clickable { vm.editing = false; vm.message = ""; vm.draft = it },
+              headlineContent = { Text((if (it.favourite) "★ " else "") + it.title) })
+          }
+        }
     }
-  } else {
-    BackHandler { vm.draft = null }
-    val saved = notes.any { it.id == d.id }
+    return
+  }
+
+  val stored = notes.firstOrNull { it.id == d.id }
+  BackHandler {
+    if (!vm.editing) { vm.draft = null; removing = false; selected = emptySet() }
+    else if (stored == d || stored == null && d.title.isBlank() && d.body.isBlank()) { vm.editing = false; vm.draft = stored }
+    else vm.message = "Tap Save to keep your changes, or Cancel to discard them."
+  }
+  val files = JSONArray(d.files).objects().filterNotNull()
+  Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize()) {
       item {
-        OutlinedTextField(d.title, { vm.draft = d.copy(title = it) }, pad, label = { Text("Title") })
-        OutlinedTextField(d.className, { vm.draft = d.copy(className = it) }, pad, label = { Text("Class") })
-        OutlinedTextField(d.subject, { vm.draft = d.copy(subject = it) }, pad, label = { Text("Subject") })
-        OutlinedTextField(d.chapter, { vm.draft = d.copy(chapter = it) }, pad, label = { Text("Chapter") })
-        OutlinedTextField(d.body, { vm.draft = d.copy(body = it) }, pad, label = { Text("Note (# heading, - bullet, **bold**)") }, minLines = 5)
-        if (d.body.isNotBlank()) FormattedText(d.body, pad)
-        TextButton({ vm.draft = d.copy(favourite = !d.favourite) }) { Text(if (d.favourite) "★ Favourite" else "☆ Add to favourites") }
-        TextButton({ pick.launch(arrayOf("application/pdf", "image/*")) }) { Text("Attach PDF or image") }
+        Row(pad) {
+          TextButton({ vm.update(d.copy(favourite = !d.favourite)) }) { Text(if (d.favourite) "★ Favourite" else "☆ Favourite") }
+          TextButton({ pick.launch(arrayOf("application/pdf", "image/*", "video/*")) }) { Text("Add file") }
+          if (files.isNotEmpty()) TextButton({ removing = !removing; selected = emptySet() }) { Text(if (removing) "Done" else "Delete file") }
+        }
         if (vm.message.isNotEmpty()) Text(vm.message, pad, color = MaterialTheme.colorScheme.error)
+        if (vm.editing) {
+          Column(pad) {
+            OutlinedTextField(d.title, { vm.draft = d.copy(title = it) }, Modifier.fillMaxWidth(), label = { Text("Title") })
+            Text("Class")
+            Chips(categories, classKey(d.className)) { vm.draft = d.copy(className = it) }
+            Chips(listedSubjects(classKey(d.className)), d.subject) { vm.draft = d.copy(subject = it) }
+            OutlinedTextField(d.subject, { vm.draft = d.copy(subject = it) }, Modifier.fillMaxWidth(), label = { Text("Subject") })
+            Text("Chapter")
+            Chips((1..25).map { "$it" }, "${chapterNo(d.chapter)}") { vm.draft = d.copy(chapter = "$it ${chapterTitle(d.chapter)}".trim()) }
+            var heading by remember(d.id, chapterNo(d.chapter)) { mutableStateOf(chapterTitle(d.chapter)) }
+            OutlinedTextField(heading, { heading = it; vm.draft = d.copy(chapter = "${chapterNo(d.chapter).takeIf { n -> n > 0 } ?: ""} $it".trim()) },
+              Modifier.fillMaxWidth(), label = { Text("Chapter title") })
+            OutlinedTextField(d.body, { vm.draft = d.copy(body = it) }, Modifier.fillMaxWidth(),
+              label = { Text("Note (# heading, - bullet, **bold**)") }, minLines = 6)
+          }
+        } else {
+          Text(d.title, pad, style = MaterialTheme.typography.headlineSmall)
+          FormattedText(d.body, pad)
+        }
       }
-      items(JSONArray(d.files).objects().filterNotNull()) { a ->
-        TextButton({ vm.open(a) }) { Text("Open ${a.optString("name")}") }
+      items(files) { a ->
+        val name = a.getString("file")
+        Card(pad) {
+          Column(Modifier.padding(8.dp)) {
+            if (removing) Checkbox(name in selected, { on -> selected = if (on) selected + name else selected - name })
+            if (a.optString("type").startsWith("image/")) QuestionImage(name)
+            TextButton({ vm.open(a) }) { Text("${a.optString("type").substringBefore('/').uppercase()}: ${a.optString("name")}") }
+          }
+        }
       }
       item {
-        Row(pad, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Button({ vm.save() }, enabled = d.title.isNotBlank()) { Text("Save") }
-          OutlinedButton({ vm.draft = null }) { Text("Cancel") }
-          if (saved) TextButton({ deleting = d }) { Text("Delete") }
+        Column(pad) {
+          if (removing && selected.isNotEmpty()) Button({
+            vm.update(d.copy(files = JSONArray(files.filter { it.getString("file") !in selected }).toString()))
+            removing = false; selected = emptySet()
+          }) { Text("Remove ${selected.size} from note") }
+          if (vm.editing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ vm.message = ""; vm.save() }, enabled = d.title.isNotBlank()) { Text("Save") }
+            OutlinedButton({ vm.message = ""; vm.editing = false; vm.draft = stored }) { Text("Cancel") }
+            if (stored != null) TextButton({ deleting = true }) { Text("Delete") }
+          }
+          Spacer(Modifier.height(80.dp))
         }
       }
     }
+    if (!vm.editing) SmallFloatingActionButton({ vm.editing = true; removing = false },
+      Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Text("✎") }
   }
-  deleting?.let { n ->
-    AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete this note?") },
-      confirmButton = { TextButton({ vm.delete(n); deleting = null }) { Text("Delete") } },
-      dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } })
-  }
+  if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete this note?") },
+    confirmButton = { TextButton({ deleting = false; vm.editing = false; vm.delete(d) }) { Text("Delete") } },
+    dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } })
 }

@@ -22,5 +22,5 @@ interface AcademicDao {
 
 @Database(entities = [SchoolClass::class, Subject::class, Chapter::class,
   Question::class, QuestionOption::class, CqSubpart::class, ImportRecord::class, Exam::class,
-  Student::class, Attendance::class, Payment::class, Note::class, Schedule::class], version = 8)
+  Student::class, Attendance::class, Payment::class, Note::class, Schedule::class], version = 9)
 abstract class StudyDatabase : RoomDatabase() { abstract fun academic(): AcademicDao; abstract fun questions(): QuestionDao; abstract fun exams(): ExamDao; abstract fun tuition(): TuitionDao; abstract fun notes(): NoteDao }

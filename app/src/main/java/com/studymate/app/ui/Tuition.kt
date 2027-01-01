@@ -45,8 +45,8 @@ class TuitionViewModel @Inject constructor(repo: TuitionRepository) : ViewModel(
     slots.forEach { dao.addSlot(it) }
   }
   fun delete(id: String) = viewModelScope.launch { dao.deleteStudent(id) }
-  fun mark(id: String, status: String, time: String) = viewModelScope.launch {
-    dao.mark(Attendance(id, LocalDate.now().toString(), status, time.ifEmpty { LocalTime.now().toString().take(5) }))
+  fun mark(id: String, status: String, time: String, newDate: String = "", newStart: String = "", newEnd: String = "") = viewModelScope.launch {
+    dao.mark(Attendance(id, LocalDate.now().toString(), status, time.ifEmpty { LocalTime.now().toString().take(5) }, newDate, newStart, newEnd))
   }
   fun pay(id: String, amount: Long, method: String, date: String): String {
     val payment = Payment(UUID.randomUUID().toString(), id, amount, date, method)
@@ -123,12 +123,28 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
     var payDate by rememberSaveable(student.id) { mutableStateOf(LocalDate.now().toString()) }
     var show by rememberSaveable(student.id) { mutableStateOf("All") }
     var removeStudent by remember(student.id) { mutableStateOf(false) }
+    var moving by remember(student.id) { mutableStateOf(false) }
+    var newDate by rememberSaveable(student.id) { mutableStateOf(LocalDate.now().toString()) }
+    var newStart by rememberSaveable(student.id) { mutableStateOf("") }
+    var newEnd by rememberSaveable(student.id) { mutableStateOf("") }
+    var year by rememberSaveable(student.id) { mutableStateOf("") }
+    var monthNo by rememberSaveable(student.id) { mutableStateOf("") }
+    val filtered = days.filter { (year.isEmpty() || it.date.take(4) == year) && (monthNo.isEmpty() || it.date.substring(5, 7) == monthNo) }
+    if (moving) AlertDialog(onDismissRequest = { moving = false }, title = { Text("Reschedule to") },
+      text = { Column {
+        DateButton("Date", newDate) { newDate = it }
+        TimeButton("Start", newStart) { newStart = it }
+        TimeButton("Finish", newEnd) { newEnd = it }
+      } },
+      confirmButton = { TextButton({ vm.mark(student.id, "Rescheduled", classTime, newDate, newStart, newEnd); moving = false },
+        enabled = newStart.isNotEmpty() && newEnd > newStart) { Text("Save") } },
+      dismissButton = { TextButton({ moving = false }) { Text("Cancel") } })
     val held = month.count { it.status == "Present" || it.status == "Absent" }
     LazyColumn(Modifier.fillMaxSize()) {
       item {
         Column(pad) {
           Text(student.name, style = MaterialTheme.typography.titleLarge)
-          Text("${student.subjects.replace("|", ", ")}\n${student.phone}\nFee ৳${student.fee}, from ${student.joined}\nDue ৳${due(student, payments)}")
+          Text("${student.subjects.replace("|", ", ")}\nStudent: ${student.phone}\nFather: ${student.fatherPhone}\nMother: ${student.motherPhone}\nAddress: ${student.address}\nFee ৳${student.fee}, from ${student.joined}\nDue ৳${due(student, payments)}")
           Row {
             TextButton({ editing = student }) { Text("Edit profile") }
             TextButton({ removeStudent = true }) { Text("Delete student", color = MaterialTheme.colorScheme.error) }
@@ -143,7 +159,7 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
           Row {
             TextButton({ vm.mark(student.id, "Absent", classTime) }) { Text("Absent") }
             TextButton({ vm.mark(student.id, "Cancelled", classTime) }) { Text("Cancelled") }
-            TextButton({ vm.mark(student.id, "Rescheduled", classTime) }) { Text("Rescheduled") }
+            TextButton({ moving = true }) { Text("Rescheduled") }
           }
           Text("This month: $present of $held present")
           AttendanceCalendar(days)
@@ -171,16 +187,20 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
       item {
         Column(pad) {
           Text("Attendance history", style = MaterialTheme.typography.titleMedium)
+          Row {
+            Choice("Year", days.map { it.date.take(4) }, year) { year = it }
+            Choice("Month", (1..12).map { "%02d".format(it) }, monthNo) { monthNo = it }
+          }
           LazyRow {
             items(listOf("All", "Present", "Absent", "Cancelled", "Rescheduled")) { f ->
-              val count = if (f == "All") days.size else days.count { it.status == f }
+              val count = if (f == "All") filtered.size else filtered.count { it.status == f }
               FilterChip(show == f, { show = f }, { Text("$f ($count)") }, Modifier.padding(end = 4.dp))
             }
           }
         }
       }
-      items(days.filter { show == "All" || it.status == show }) {
-        Text("${it.date} ${dayName(LocalDate.parse(it.date).dayOfWeek.value)} ${time12(it.time)}: ${it.status}", pad)
+      items(filtered.filter { show == "All" || it.status == show }) {
+        Text("${it.date} ${dayName(LocalDate.parse(it.date).dayOfWeek.value)} ${time12(it.time)}: ${it.status}" + if (it.newDate.isEmpty()) "" else " to ${it.newDate}, ${time12(it.newStart)} - ${time12(it.newEnd)}", pad)
       }
     }
   }
@@ -200,6 +220,9 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
     var subjects by remember(s.id) { mutableStateOf(s.subjects.split("|").filter { it.isNotEmpty() }.toSet()) }
     var fee by remember(s.id) { mutableStateOf(if (isNew) "" else s.fee.toString()) }
     var joined by remember(s.id) { mutableStateOf(s.joined) }
+    var address by remember(s.id) { mutableStateOf(s.address) }
+    var father by remember(s.id) { mutableStateOf(s.fatherPhone) }
+    var mother by remember(s.id) { mutableStateOf(s.motherPhone) }
     var active by remember(s.id) { mutableStateOf(s.active) }
     var classDays by remember(s.id) { mutableStateOf(setOf<Int>()) }
     var start by remember(s.id) { mutableStateOf("") }
@@ -211,7 +234,10 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
       text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
           OutlinedTextField(name, { name = it }, label = { Text("Name") })
-          OutlinedTextField(phone, { phone = it }, label = { Text("Phone") })
+          OutlinedTextField(phone, { phone = it }, label = { Text("Student phone") })
+          OutlinedTextField(father, { father = it }, label = { Text("Father's phone") })
+          OutlinedTextField(mother, { mother = it }, label = { Text("Mother's phone") })
+          OutlinedTextField(address, { address = it }, label = { Text("Address") })
           Text("Class")
           LazyRow {
             items((1..12).map { it.toString() }) { c ->
@@ -238,7 +264,7 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
         }
       },
       confirmButton = { TextButton({
-        vm.save(Student(s.id, name.trim(), phone, grade, fee.toLong(), joined, active, subjects.joinToString("|")),
+        vm.save(Student(s.id, name.trim(), phone, grade, fee.toLong(), joined, active, subjects.joinToString("|"), address, father, mother),
           slotsFor(s.id, classDays, start, end))
         editing = null
       }, enabled = valid) { Text("Save") } },
