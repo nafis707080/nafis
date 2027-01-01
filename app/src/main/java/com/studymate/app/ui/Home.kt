@@ -25,43 +25,70 @@ class HomeViewModel @Inject constructor(bank: QuestionRepository, library: NoteR
 
 @Composable
 fun Dashboard(vm: HomeViewModel = hiltViewModel(), go: (String) -> Unit) {
-  val questions by vm.questions.collectAsState(emptyList())
   val notes by vm.notes.collectAsState(emptyList())
-  val students by vm.students.collectAsState(emptyList())
   val exams by vm.exams.collectAsState(emptyList())
-  var search by rememberSaveable { mutableStateOf("") }
-  val query = search.trim()
-  // Each result is a label, a line of text and the tab that holds it.
-  val results = if (query.isEmpty()) emptyList() else
-    questions.filter { it.text.contains(query, true) }.map { Triple("Question", it.text, "Library") } +
-    notes.filter { "${it.title} ${it.body}".contains(query, true) }.map { Triple("Note", it.title, "Library") } +
-    students.filter { "${it.name} ${it.phone}".contains(query, true) }.map { Triple("Student", it.name, "Tuition") } +
-    exams.filter { it.title.contains(query, true) }.map { Triple("Exam", it.title, "Exams") }
   val pad = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
   LazyColumn(Modifier.fillMaxSize()) {
+    item { TodayClasses() }
+    item { TuitionSummary() }
     item {
-      OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().then(pad), label = { Text("Search everything") })
-    }
-    if (query.isNotEmpty()) {
-      if (results.isEmpty()) item { Text("Nothing found", pad) }
-      items(results) { (kind, text, tab) ->
-        ListItem(headlineContent = { Text(text) }, supportingContent = { Text(kind) },
-          trailingContent = { TextButton({ go(tab) }) { Text("Go to $tab") } })
+      Row(pad, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button({ go("Exams") }) { Text("Exam") }
+        Button({ go("Library") }) { Text("Library") }
+        Button({ go("Tuition") }) { Text("Tuition") }
       }
-    } else {
-      item { TuitionSummary() }
-      item {
-        Row(pad, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Button({ go("Exams") }) { Text("Exam") }
-          Button({ go("Library") }) { Text("Library") }
-          Button({ go("Tuition") }) { Text("Attendance / Pay") }
+      Text("Recent exams", pad, style = MaterialTheme.typography.titleMedium)
+    }
+    items(exams.take(3)) { Text(it.title + if (it.submitted) ": ${it.score} / ${it.total}" else ": in progress", pad) }
+    item { Text("Recent notes", pad, style = MaterialTheme.typography.titleMedium) }
+    items(notes.sortedByDescending { it.modifiedAt }.take(3)) { Text(it.title, pad) }
+  }
+}
+
+@Composable
+private fun TodayClasses(vm: TuitionViewModel = hiltViewModel()) {
+  val students by vm.students.collectAsState(emptyList())
+  val schedules by vm.schedules.collectAsState(emptyList())
+  val attendance by vm.attendance.collectAsState(emptyList())
+  var moving by remember { mutableStateOf("") }
+  val date = java.time.LocalDate.now()
+  val today = date.toString()
+  val marks = attendance.filter { it.date == today }.associateBy { it.studentId }
+  val sessions = students.filter { it.active }.mapNotNull { s ->
+    val times = schedules.filter { it.studentId == s.id && it.day == date.dayOfWeek.value }.map { time12(it.startTime) } +
+      attendance.filter { it.studentId == s.id && it.newDate == today }.map { time12(it.newStart) + " (rescheduled)" }
+    if (times.isEmpty()) null else s to times.joinToString()
+  }
+  fun count(status: String) = sessions.count { marks[it.first.id]?.status == status }
+  Column(Modifier.padding(horizontal = 16.dp)) {
+    Text("Today's tuitions: ${sessions.size}", style = MaterialTheme.typography.titleMedium)
+    Text("Present ${count("Present")}, cancelled ${count("Cancelled")}, rescheduled ${count("Rescheduled")}, pending ${sessions.count { marks[it.first.id] == null }}")
+    sessions.forEach { (s, times) ->
+      Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(Modifier.padding(12.dp)) {
+          Text("${s.name}, $times")
+          Text(marks[s.id]?.status ?: "Pending")
+          Row {
+            TextButton({ vm.mark(s.id, "Present", "") }) { Text("Present") }
+            TextButton({ vm.mark(s.id, "Cancelled", "") }) { Text("Cancelled") }
+            TextButton({ moving = s.id }) { Text("Reschedule") }
+          }
         }
-        Text("Total exams: ${exams.size}", pad)
-        Text("Recent exams", pad, style = MaterialTheme.typography.titleMedium)
       }
-      items(exams.take(3)) { Text("${it.title}: ${if (!it.submitted) "in progress" else if (pending(it.questions(), org.json.JSONObject(it.answers))) "pending evaluation" else "${it.score} / ${it.total}"}", pad) }
-      item { Text("Recent notes", pad, style = MaterialTheme.typography.titleMedium) }
-      items(notes.sortedByDescending { it.modifiedAt }.take(3)) { Text(it.title, pad) }
     }
+  }
+  if (moving.isNotEmpty()) {
+    var newDate by remember(moving) { mutableStateOf(today) }
+    var start by remember(moving) { mutableStateOf("") }
+    var end by remember(moving) { mutableStateOf("") }
+    AlertDialog(onDismissRequest = { moving = "" }, title = { Text("Reschedule to") },
+      text = { Column {
+        DateButton("Date", newDate) { newDate = it }
+        TimeButton("Start", start) { start = it }
+        TimeButton("Finish", end) { end = it }
+      } },
+      confirmButton = { TextButton({ vm.mark(moving, "Rescheduled", "", newDate, start, end); moving = "" },
+        enabled = start.isNotEmpty() && end > start) { Text("Save") } },
+      dismissButton = { TextButton({ moving = "" }) { Text("Cancel") } })
   }
 }

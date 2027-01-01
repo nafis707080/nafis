@@ -53,7 +53,7 @@ class ExamViewModel @Inject constructor(private val repo: ExamRepository, privat
 
   private suspend fun create(student: String, title: String, picked: List<Question>, minutes: Int): String {
     val id = UUID.randomUUID().toString()
-    repo.create(Exam(id, "$student: $title", JSONArray(picked.map { JSONObject(it.json) }).toString(),
+    repo.create(Exam(id, title, JSONArray(picked.map { JSONObject(it.json) }).toString(),
       "{}", System.currentTimeMillis() + minutes * 60_000L, false, 0.0, picked.sumOf { it.marks }))
     return id
   }
@@ -121,7 +121,7 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
       item {
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Exam title") })
         OutlinedTextField(minutes, { minutes = it }, Modifier.fillMaxWidth(), label = { Text("Minutes") })
-        Text("${picked.size} selected, ${picked.sumOf { q -> custom[q.uid]?.toDoubleOrNull()?.takeIf { it > 0 && q.type != "CQ" } ?: q.marks }} marks, for $target")
+        Text("${picked.size} selected, ${picked.sumOf { q -> custom[q.uid]?.toDoubleOrNull()?.takeIf { it > 0 && q.type != "CQ" } ?: q.marks }} marks")
         Button({ vm.startManual(target, title, picked, minutes.toIntOrNull() ?: 0, custom.toMap()) { openId = it; picking = false; selected = "" } }) { Text("Start exam") }
         TextButton({ picking = false }) { Text("Back") }
         if (vm.message.isNotEmpty()) Text(vm.message, color = MaterialTheme.colorScheme.error)
@@ -146,12 +146,6 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
   }
   LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
     item {
-      Text("Exam for")
-      LazyRow {
-        items(listOf("Myself") + students.filter { it.active }.map { it.name }) { name ->
-          FilterChip(target == name, { target = name }, { Text(name) }, Modifier.padding(end = 4.dp))
-        }
-      }
       Button({ picking = true; vm.message = "" }) { Text("Choose questions myself") }
       Text("New random exam", style = MaterialTheme.typography.titleMedium)
       OutlinedTextField(subject, { subject = it }, Modifier.fillMaxWidth(), label = { Text("Subject (empty = all)") })

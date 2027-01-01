@@ -1,5 +1,7 @@
 package com.studymate.app.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
@@ -88,6 +90,8 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
   var invoiceId by rememberSaveable { mutableStateOf("") }
   var note by remember { mutableStateOf("") }
   val context = LocalContext.current
+  var contacts by rememberSaveable { mutableStateOf(false) }
+  var guardians by rememberSaveable { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
   val invoice = rememberLauncherForActivityResult(CreateDocument("application/pdf")) { uri ->
     val p = payments.firstOrNull { it.id == invoiceId }
@@ -105,6 +109,22 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
     LazyColumn(Modifier.fillMaxSize()) {
       item {
         Button({ editing = Student(UUID.randomUUID().toString(), "", "", "", 0, YearMonth.now().toString(), true) }, pad) { Text("Add student") }
+        TextButton({ contacts = !contacts }, pad) { Text(if (contacts) "Hide contacts" else "Contacts") }
+        if (contacts) Column(pad) {
+          Row {
+            FilterChip(!guardians, { guardians = false }, { Text("Students") }, Modifier.padding(end = 8.dp))
+            FilterChip(guardians, { guardians = true }, { Text("Guardians") })
+          }
+          students.forEach { s ->
+            val numbers = if (guardians) listOf("Father" to s.fatherPhone, "Mother" to s.motherPhone) else listOf("Student" to s.phone)
+            numbers.filter { it.second.isNotBlank() }.forEach { (who, number) ->
+              TextButton({
+                // Opens the dialer only; the call is not placed automatically.
+                runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))) }
+              }) { Text("${s.name} ($who): $number") }
+            }
+          }
+        }
       }
       items(students, key = { it.id }) { s ->
         ListItem(headlineContent = { Text(s.name) },
