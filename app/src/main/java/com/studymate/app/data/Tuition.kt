@@ -6,10 +6,12 @@ import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "students")
 data class Student(@PrimaryKey val id: String, val name: String, val phone: String, val className: String,
-  val fee: Long, val joined: String, val active: Boolean)
+  val fee: Long, val joined: String, val active: Boolean,
+  @ColumnInfo(defaultValue = "''") val subjects: String = "")
 
 @Entity(tableName = "attendance", primaryKeys = ["studentId", "date"])
-data class Attendance(val studentId: String, val date: String, val status: String)
+data class Attendance(val studentId: String, val date: String, val status: String,
+  @ColumnInfo(defaultValue = "''") val time: String = "")
 
 @Entity(tableName = "payments")
 data class Payment(@PrimaryKey val id: String, val studentId: String, val amount: Long, val date: String, val method: String)
@@ -29,6 +31,13 @@ interface TuitionDao {
   @Upsert suspend fun saveStudent(s: Student)
   @Upsert suspend fun mark(a: Attendance)
   @Insert suspend fun pay(p: Payment)
+  @Query("DELETE FROM students WHERE id = :id") suspend fun removeStudent(id: String)
+  @Query("DELETE FROM attendance WHERE studentId = :id") suspend fun removeAttendance(id: String)
+  @Query("DELETE FROM payments WHERE studentId = :id") suspend fun removePayments(id: String)
+  @Query("DELETE FROM schedules WHERE studentId = :id") suspend fun removeSlots(id: String)
+  @Transaction suspend fun deleteStudent(id: String) {
+    removeAttendance(id); removePayments(id); removeSlots(id); removeStudent(id)
+  }
 }
 
 class TuitionRepository @Inject constructor(db: StudyDatabase) { val dao = db.tuition() }

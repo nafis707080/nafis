@@ -7,6 +7,11 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
+import java.time.LocalTime
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -32,13 +37,21 @@ class TuitionViewModel @Inject constructor(repo: TuitionRepository) : ViewModel(
   val attendance = dao.attendance()
   val payments = dao.payments()
   val schedules = dao.schedules()
-  fun addSlot(s: Schedule) = viewModelScope.launch { dao.addSlot(s) }
+  fun addSlots(slots: List<Schedule>) = viewModelScope.launch { slots.forEach { dao.addSlot(it) } }
   fun removeSlot(s: Schedule) = viewModelScope.launch { dao.removeSlot(s) }
   fun removePayment(p: Payment) = viewModelScope.launch { dao.removePayment(p) }
-  fun save(s: Student) = viewModelScope.launch { dao.saveStudent(s) }
-  fun mark(id: String, status: String) = viewModelScope.launch { dao.mark(Attendance(id, LocalDate.now().toString(), status)) }
-  fun pay(id: String, amount: Long, method: String) = viewModelScope.launch {
-    dao.pay(Payment(UUID.randomUUID().toString(), id, amount, LocalDate.now().toString(), method))
+  fun save(s: Student, slots: List<Schedule>) = viewModelScope.launch {
+    dao.saveStudent(s)
+    slots.forEach { dao.addSlot(it) }
+  }
+  fun delete(id: String) = viewModelScope.launch { dao.deleteStudent(id) }
+  fun mark(id: String, status: String, time: String) = viewModelScope.launch {
+    dao.mark(Attendance(id, LocalDate.now().toString(), status, time.ifEmpty { LocalTime.now().toString().take(5) }))
+  }
+  fun pay(id: String, amount: Long, method: String, date: String): String {
+    val payment = Payment(UUID.randomUUID().toString(), id, amount, date, method)
+    viewModelScope.launch { dao.pay(payment) }
+    return payment.id
   }
 }
 
@@ -53,7 +66,7 @@ fun TuitionSummary(vm: TuitionViewModel = hiltViewModel()) {
   val month = YearMonth.now().toString()
   val schedules by vm.schedules.collectAsState(emptyList())
   val today = schedules.filter { it.day == LocalDate.now().dayOfWeek.value }
-    .mapNotNull { s -> active.firstOrNull { it.id == s.studentId }?.let { "${s.startTime} ${it.name}" } }
+    .mapNotNull { s -> active.firstOrNull { it.id == s.studentId }?.let { "${time12(s.startTime)} ${it.name}" } }
   Card(Modifier.fillMaxWidth().padding(16.dp)) {
     Column(Modifier.padding(16.dp)) {
       Text("Active students: ${active.size}")
@@ -95,7 +108,7 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
       }
       items(students, key = { it.id }) { s ->
         ListItem(headlineContent = { Text(s.name) },
-          supportingContent = { Text("Class ${s.className}, due ৳${due(s, payments)}${if (s.active) "" else ", inactive"}") },
+          supportingContent = { Text("Class ${s.className}, ${s.subjects.replace("|", ", ")}\n due ৳${due(s, payments)}${if (s.active) "" else ", inactive"}") },
           trailingContent = { TextButton({ openId = s.id }) { Text("Open") } })
       }
     }
@@ -106,27 +119,43 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
     val days = attendance.filter { it.studentId == student.id }
     val month = days.filter { it.date.startsWith(YearMonth.now().toString()) }
     val present = month.count { it.status == "Present" }
+    var classTime by rememberSaveable(student.id) { mutableStateOf("") }
+    var payDate by rememberSaveable(student.id) { mutableStateOf(LocalDate.now().toString()) }
+    var show by rememberSaveable(student.id) { mutableStateOf("All") }
+    var removeStudent by remember(student.id) { mutableStateOf(false) }
     val held = month.count { it.status == "Present" || it.status == "Absent" }
     LazyColumn(Modifier.fillMaxSize()) {
       item {
         Column(pad) {
           Text(student.name, style = MaterialTheme.typography.titleLarge)
-          Text("${student.phone}\nFee ৳${student.fee}, from ${student.joined}\nDue ৳${due(student, payments)}")
-          TextButton({ editing = student }) { Text("Edit profile") }
-          Text("Today: ${days.firstOrNull { it.date == LocalDate.now().toString() }?.status ?: "not marked"}")
-          Button({ vm.mark(student.id, "Present") }) { Text("Mark present") }
+          Text("${student.subjects.replace("|", ", ")}\n${student.phone}\nFee ৳${student.fee}, from ${student.joined}\nDue ৳${due(student, payments)}")
           Row {
-            TextButton({ vm.mark(student.id, "Absent") }) { Text("Absent") }
-            TextButton({ vm.mark(student.id, "Cancelled") }) { Text("Cancelled") }
-            TextButton({ vm.mark(student.id, "Rescheduled") }) { Text("Rescheduled") }
+            TextButton({ editing = student }) { Text("Edit profile") }
+            TextButton({ removeStudent = true }) { Text("Delete student", color = MaterialTheme.colorScheme.error) }
+          }
+          if (removeStudent) AlertDialog(onDismissRequest = { removeStudent = false }, title = { Text("Delete ${student.name}?") },
+            text = { Text("Attendance, payments and schedule are deleted too. To keep them, set the student inactive instead.") },
+            confirmButton = { TextButton({ removeStudent = false; openId = ""; vm.delete(student.id) }) { Text("Delete") } },
+            dismissButton = { TextButton({ removeStudent = false }) { Text("Cancel") } })
+          Text("Today: ${days.firstOrNull { it.date == LocalDate.now().toString() }?.let { "${it.status} ${time12(it.time)}" } ?: "not marked"}")
+          TimeButton("Time (empty = now)", classTime) { classTime = it }
+          Button({ vm.mark(student.id, "Present", classTime) }) { Text("Mark present") }
+          Row {
+            TextButton({ vm.mark(student.id, "Absent", classTime) }) { Text("Absent") }
+            TextButton({ vm.mark(student.id, "Cancelled", classTime) }) { Text("Cancelled") }
+            TextButton({ vm.mark(student.id, "Rescheduled", classTime) }) { Text("Rescheduled") }
           }
           Text("This month: $present of $held present")
           AttendanceCalendar(days)
-          ScheduleSection(student.id, schedules.filter { it.studentId == student.id }, { vm.addSlot(it) }, { vm.removeSlot(it) })
+          ScheduleSection(student.id, schedules.filter { it.studentId == student.id }, { vm.addSlots(it) }, { vm.removeSlot(it) })
           OutlinedTextField(amount, { amount = it }, label = { Text("Payment amount (৳)") })
           OutlinedTextField(method, { method = it }, label = { Text("Method") })
+          DateButton("Paid on", payDate) { payDate = it }
           val value = amount.toLongOrNull() ?: 0L
-          Button({ vm.pay(student.id, value, method); amount = "" }, enabled = value > 0) { Text("Record payment") }
+          Button({
+            invoiceId = vm.pay(student.id, value, method, payDate); amount = ""
+            invoice.launch("receipt-$payDate.pdf")
+          }, enabled = value > 0) { Text("Record payment and download receipt") }
         }
       }
       item { if (note.isNotEmpty()) Text(note, pad) }
@@ -134,12 +163,25 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
         Column(pad) {
           Text("${p.date}: ৳${p.amount}, ${p.method}")
           Row {
-            TextButton({ invoiceId = p.id; invoice.launch("invoice-${p.date}.pdf") }) { Text("PDF invoice") }
+            TextButton({ invoiceId = p.id; invoice.launch("invoice-${p.date}.pdf") }) { Text("Download receipt") }
             TextButton({ removing = p }) { Text("Delete") }
           }
         }
       }
-      items(days) { Text("${it.date}: ${it.status}", pad) }
+      item {
+        Column(pad) {
+          Text("Attendance history", style = MaterialTheme.typography.titleMedium)
+          LazyRow {
+            items(listOf("All", "Present", "Absent", "Cancelled", "Rescheduled")) { f ->
+              val count = if (f == "All") days.size else days.count { it.status == f }
+              FilterChip(show == f, { show = f }, { Text("$f ($count)") }, Modifier.padding(end = 4.dp))
+            }
+          }
+        }
+      }
+      items(days.filter { show == "All" || it.status == show }) {
+        Text("${it.date} ${dayName(LocalDate.parse(it.date).dayOfWeek.value)} ${time12(it.time)}: ${it.status}", pad)
+      }
     }
   }
 
@@ -150,28 +192,55 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
   }
 
   editing?.let { s ->
+    val isNew = students.none { it.id == s.id }
     var name by remember(s.id) { mutableStateOf(s.name) }
     var phone by remember(s.id) { mutableStateOf(s.phone) }
     var grade by remember(s.id) { mutableStateOf(s.className) }
-    var fee by remember(s.id) { mutableStateOf(s.fee.toString()) }
+    var group by remember(s.id) { mutableStateOf("বিজ্ঞান") }
+    var subjects by remember(s.id) { mutableStateOf(s.subjects.split("|").filter { it.isNotEmpty() }.toSet()) }
+    var fee by remember(s.id) { mutableStateOf(if (isNew) "" else s.fee.toString()) }
     var joined by remember(s.id) { mutableStateOf(s.joined) }
     var active by remember(s.id) { mutableStateOf(s.active) }
-    val valid = name.isNotBlank() && (fee.toLongOrNull() ?: -1L) >= 0L && runCatching { YearMonth.parse(joined) }.isSuccess
+    var classDays by remember(s.id) { mutableStateOf(setOf<Int>()) }
+    var start by remember(s.id) { mutableStateOf("") }
+    var end by remember(s.id) { mutableStateOf("") }
+    val scheduleOk = classDays.isEmpty() || start.isNotEmpty() && end > start
+    val valid = name.isNotBlank() && grade.isNotBlank() && (fee.toLongOrNull() ?: -1L) >= 0L && scheduleOk &&
+      runCatching { YearMonth.parse(joined) }.isSuccess
     AlertDialog(onDismissRequest = { editing = null }, title = { Text("Student") },
       text = {
-        LazyColumn {
-          item {
-            OutlinedTextField(name, { name = it }, label = { Text("Name") })
-            OutlinedTextField(phone, { phone = it }, label = { Text("Phone") })
-            OutlinedTextField(grade, { grade = it }, label = { Text("Class") })
-            OutlinedTextField(fee, { fee = it }, label = { Text("Monthly fee (৳)") })
-            OutlinedTextField(joined, { joined = it }, label = { Text("Start month (2026-12)") })
-            TextButton({ active = !active }) { Text(if (active) "Active (tap to change)" else "Inactive (tap to change)") }
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+          OutlinedTextField(name, { name = it }, label = { Text("Name") })
+          OutlinedTextField(phone, { phone = it }, label = { Text("Phone") })
+          Text("Class")
+          LazyRow {
+            items((1..12).map { it.toString() }) { c ->
+              FilterChip(grade == c, { if (grade != c) subjects = emptySet(); grade = c }, { Text(c) }, Modifier.padding(end = 4.dp))
+            }
           }
+          val number = grade.toIntOrNull() ?: 0
+          if (number >= 9) LazyRow {
+            items(listOf("বিজ্ঞান", "মানবিক", "ব্যবসায় শিক্ষা")) { g ->
+              FilterChip(group == g, { group = g }, { Text(g) }, Modifier.padding(end = 4.dp))
+            }
+          }
+          if (number > 0) Text("Subjects (${subjects.size} selected)")
+          subjectsFor(number, group).forEach { subject ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Checkbox(subject in subjects, { on -> subjects = if (on) subjects + subject else subjects - subject })
+              Text(subject)
+            }
+          }
+          if (isNew) DayTimeFields(classDays, start, end, { classDays = it }, { start = it }, { end = it })
+          OutlinedTextField(fee, { fee = it }, label = { Text("Monthly fee (৳)") })
+          OutlinedTextField(joined, { joined = it }, label = { Text("Start month (year-month)") })
+          TextButton({ active = !active }) { Text(if (active) "Active (tap to change)" else "Inactive (tap to change)") }
         }
       },
       confirmButton = { TextButton({
-        vm.save(Student(s.id, name.trim(), phone, grade, fee.toLong(), joined, active)); editing = null
+        vm.save(Student(s.id, name.trim(), phone, grade, fee.toLong(), joined, active, subjects.joinToString("|")),
+          slotsFor(s.id, classDays, start, end))
+        editing = null
       }, enabled = valid) { Text("Save") } },
       dismissButton = { TextButton({ editing = null }) { Text("Cancel") } })
   }

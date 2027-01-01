@@ -5,7 +5,7 @@ plugins {
 android {
   namespace = "com.studymate.app"
   compileSdk = 35
-  defaultConfig { applicationId = "com.studymate.app"; minSdk = 26; targetSdk = 35; versionCode = 14; versionName = "1.2" }
+  defaultConfig { applicationId = "com.studymate.app"; minSdk = 26; targetSdk = 35; versionCode = 15; versionName = "1.3" }
   signingConfigs { getByName("debug") { storeFile = file("debug.keystore") } }
   buildFeatures { compose = true }
   compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

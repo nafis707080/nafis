@@ -16,7 +16,7 @@ import org.json.JSONObject
 // Parents come before children, so inserts respect foreign keys.
 private val TABLES = listOf("classes", "subjects", "chapters", "questions", "question_options", "cq_subparts",
     "import_history", "exams", "students", "attendance", "payments", "notes", "schedules")
-private const val SCHEMA = 7
+private const val SCHEMA = 8
 private val ADDED = mapOf("notes" to 5, "schedules" to 6)
 private val FILE_ENTRY = Regex("attachments/[A-Za-z0-9-]+(\\.[a-z0-9]+)?")
 

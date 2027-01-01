@@ -29,6 +29,11 @@ object DatabaseModule {
     }, object : androidx.room.migration.Migration(6, 7) {
       override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) =
         db.execSQL("ALTER TABLE `questions` ADD COLUMN `favourite` INTEGER NOT NULL DEFAULT 0")
+    }, object : androidx.room.migration.Migration(7, 8) {
+      override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `students` ADD COLUMN `subjects` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `attendance` ADD COLUMN `time` TEXT NOT NULL DEFAULT ''")
+      }
     }).build()
 }
 

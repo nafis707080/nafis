@@ -40,8 +40,8 @@ fun Reports(vm: TuitionViewModel = hiltViewModel(), home: HomeViewModel = hiltVi
       val rows: List<List<Any>> = when (kind) {
         "payments" -> listOf(listOf("Student", "Date", "Amount", "Method")) +
           payments.map { listOf(names[it.studentId] ?: "", it.date, it.amount, it.method) }
-        "attendance" -> listOf(listOf("Student", "Date", "Status")) +
-          attendance.map { listOf(names[it.studentId] ?: "", it.date, it.status) }
+        "attendance" -> listOf(listOf("Student", "Date", "Time", "Status")) +
+          attendance.map { listOf(names[it.studentId] ?: "", it.date, time12(it.time), it.status) }
         else -> listOf(listOf("Exam", "Submitted", "Score", "Total")) +
           exams.map { listOf(it.title, if (it.submitted) "Yes" else "No", it.score, it.total) }
       }
