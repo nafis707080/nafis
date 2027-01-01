@@ -198,6 +198,7 @@ private fun Running(exam: Exam, vm: ExamViewModel) {
         }
       }
       Text("${index + 1}. ${q.optString(if (q.optString("type") == "CQ") "stimulus" else "question")}", Modifier.padding(vertical = 8.dp))
+      QuestionImage(q.optString("image"))
     }
     items(q.optJSONArray("options").objects().filterNotNull()) { o ->
       val label = o.optString("label")
@@ -244,6 +245,7 @@ private fun Result(exam: Exam, vm: ExamViewModel, onClose: () -> Unit) {
     itemsIndexed(exam.questions()) { i, q ->
       Column(Modifier.padding(vertical = 8.dp)) {
         Text("${i + 1}. ${q.optString(if (q.optString("type") == "CQ") "stimulus" else "question")}")
+        QuestionImage(q.optString("image"))
         if (q.optString("type") == "MCQ") {
         q.optJSONArray("options").objects().filterNotNull().forEach {
           Text("${it.optString("label")}. ${it.optString("text")}")

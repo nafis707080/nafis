@@ -1,6 +1,8 @@
 package com.studymate.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,7 +36,8 @@ private val icons = listOf(Icons.Default.Home, Icons.Default.Edit, Icons.Default
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudyMateRoot() {
-  val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF7FD1C1))
+  val theme = themeChoice()
+  val colors = if (theme == "Dark" || theme == "System" && isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF7FD1C1))
     else lightColorScheme(primary = Color(0xFF00695C))
   MaterialTheme(colorScheme = colors) {
     val nav = rememberNavController()
@@ -69,7 +72,7 @@ fun StudyMateRoot() {
         composable(Dest.Exams.name) { ExamCenter() }
         composable(Dest.Library.name) { Library() }
         composable(Dest.Tuition.name) { Tuition() }
-        composable(Dest.More.name) { Column { BackupScreen(); Reports() } }
+        composable(Dest.More.name) { Column(Modifier.verticalScroll(rememberScrollState())) { ThemeSettings(); BackupScreen(); Reports() } }
       }
     }
   }

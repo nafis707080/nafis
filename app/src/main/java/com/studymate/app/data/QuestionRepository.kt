@@ -11,17 +11,18 @@ class QuestionRepository @Inject constructor(private val db: StudyDatabase) {
   val questions = dao.all()
   val history = dao.history()
 
-  suspend fun duplicates(items: List<Parsed>): Int {
+  /** Positions of items whose ID is already saved or repeats earlier in the file. */
+  suspend fun duplicates(items: List<Parsed>): Set<Int> {
     val seen = dao.externalIds().toMutableSet()
-    return items.count { it.id.isNotEmpty() && !seen.add(it.id) }
+    return items.indices.filter { items[it].id.isNotEmpty() && !seen.add(items[it].id) }.toSet()
   }
 
-  suspend fun import(file: String, result: ParseResult, skip: Boolean): ImportRecord = db.withTransaction {
+  suspend fun import(file: String, result: ParseResult, skip: Boolean, keep: Set<Int> = emptySet()): ImportRecord = db.withTransaction {
     val seen = dao.externalIds().toMutableSet()
     var imported = 0
     var skipped = 0
-    for (p in result.valid) {
-      if (p.id.isNotEmpty() && !seen.add(p.id) && skip) { skipped++; continue }
+    for ((n, p) in result.valid.withIndex()) {
+      if (p.id.isNotEmpty() && !seen.add(p.id) && skip && n !in keep) { skipped++; continue }
       insert(p, UUID.randomUUID().toString(), System.currentTimeMillis())
       imported++
     }

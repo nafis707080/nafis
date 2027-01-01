@@ -26,7 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class Preview(val name: String, val size: Long, val result: ParseResult, val duplicates: Int)
+data class Preview(val name: String, val size: Long, val result: ParseResult, val duplicates: Set<Int>)
 
 @HiltViewModel
 class QuestionViewModel @Inject constructor(private val repo: QuestionRepository,
@@ -60,11 +60,11 @@ class QuestionViewModel @Inject constructor(private val repo: QuestionRepository
     message = ""
   }
 
-  fun import(skip: Boolean) {
+  fun import(skip: Boolean, keep: Set<Int> = emptySet()) {
     val p = preview ?: return
     if (busy) return
     task {
-      val r = repo.import(p.name, p.result, skip)
+      val r = repo.import(p.name, p.result, skip, keep)
       message = "Imported ${r.imported}, skipped ${r.skipped}, failed ${r.failed}"
       preview = null
     }
@@ -104,10 +104,17 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
   var deleting by remember { mutableStateOf<Question?>(null) }
   val words = search.trim().split(" ")
   var filter by remember { mutableStateOf("All") }
+  var cls by remember { mutableStateOf("") }
+  var subject by remember { mutableStateOf("") }
+  var chapter by remember { mutableStateOf("") }
+  var board by remember { mutableStateOf("") }
+  var year by remember { mutableStateOf("") }
   val shown = all.filter { q ->
-    val haystack = "${q.text} ${q.type} class${q.className} ${q.subject} ${q.chapter} ${q.board} ${q.year} ${q.difficulty}"
+    val haystack = "${q.text} ${q.type} class${q.className} ${q.subject} ${q.chapter} ${q.board} ${q.year} ${q.difficulty} ${org.json.JSONObject(q.json).optString("tags")}"
     words.all { haystack.contains(it, ignoreCase = true) } &&
-      (filter == "All" || filter == q.type || filter == q.difficulty || filter == "★" && q.favourite)
+      (filter == "All" || filter == q.type || filter == q.difficulty || filter == "★" && q.favourite) &&
+      (cls.isEmpty() || q.className == cls) && (subject.isEmpty() || q.subject == subject) &&
+      (chapter.isEmpty() || q.chapter == chapter) && (board.isEmpty() || q.board == board) && (year.isEmpty() || q.year.toString() == year)
   }
   val pick = rememberLauncherForActivityResult(OpenDocument()) { it?.let(vm::open) }
   val export = rememberLauncherForActivityResult(CreateDocument("application/json")) { it?.let { uri -> vm.save(uri, shown) } }
@@ -122,6 +129,7 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
   }
   val p = vm.preview
   if (p != null) {
+    var keep by remember(p) { mutableStateOf(setOf<Int>()) }
     LazyColumn(Modifier.fillMaxSize()) {
       item {
         val counts = p.result.valid.groupingBy { it.type }.eachCount()
@@ -129,13 +137,19 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
           Text("${p.name} (${p.size / 1024} KB)", style = MaterialTheme.typography.titleMedium)
           Text("Detected: ${p.result.total}   Valid: ${p.result.valid.size}")
           Text("MCQ ${counts["MCQ"] ?: 0}   CQ ${counts["CQ"] ?: 0}   SQ ${counts["SQ"] ?: 0}")
-          Text("Already imported or repeated IDs: ${p.duplicates}")
+          Text("Already imported or repeated IDs: ${p.duplicates.size}")
           val ready = !vm.busy && p.result.valid.isNotEmpty()
-          if (p.duplicates > 0) {
-            Button({ vm.import(true) }, enabled = ready) { Text("Import and skip duplicates") }
+          if (p.duplicates.isNotEmpty()) {
+            Button({ vm.import(true, keep) }, enabled = ready) { Text("Import, skipping unticked duplicates") }
             OutlinedButton({ vm.import(false) }, enabled = ready) { Text("Import all as new") }
           } else Button({ vm.import(true) }, enabled = ready) { Text("Import ${p.result.valid.size} valid questions") }
           TextButton({ vm.preview = null }) { Text("Cancel") }
+        }
+      }
+      items(p.duplicates.toList()) { n ->
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+          Checkbox(n in keep, { on -> keep = if (on) keep + n else keep - n })
+          Text("Duplicate: ${p.result.valid[n].text}")
         }
       }
       items(p.result.errors) { Text(it, pad, color = MaterialTheme.colorScheme.error) }
@@ -155,6 +169,15 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
         TextButton({ showHistory = !showHistory }) { Text(if (showHistory) "Show questions" else "Import history") }
         if (vm.message.isNotEmpty()) Text(vm.message)
         LazyRow {
+          item {
+            Choice("Class", all.map { it.className }, cls) { cls = it }
+            Choice("Subject", all.map { it.subject }, subject) { subject = it }
+            Choice("Chapter", all.map { it.chapter }, chapter) { chapter = it }
+            Choice("Board", all.map { it.board }, board) { board = it }
+            Choice("Year", all.map { it.year.toString() }, year) { year = it }
+          }
+        }
+        LazyRow {
           items(listOf("All", "★", "MCQ", "CQ", "SQ", "EASY", "MEDIUM", "HARD")) { f ->
             FilterChip(filter == f, { filter = f }, { Text(f) }, Modifier.padding(end = 4.dp))
           }
@@ -171,6 +194,7 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
         ListItem(headlineContent = { Text(q.text) },
           supportingContent = { Text("${q.type}, ${q.subject}, ${q.chapter}, ${q.marks} marks") })
         if (open == q.uid) Column(pad) {
+          QuestionImage(org.json.JSONObject(q.json).optString("image"))
           Text(details(q.json))
           TextButton({ vm.message = ""; vm.draft = draftOf(q) }) { Text("Edit") }
           TextButton({ vm.favourite(q) }) { Text(if (q.favourite) "★ Remove favourite" else "☆ Favourite") }
