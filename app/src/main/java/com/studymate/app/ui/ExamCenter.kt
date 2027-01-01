@@ -58,8 +58,14 @@ class ExamViewModel @Inject constructor(private val repo: ExamRepository, privat
     return id
   }
 
-  fun startManual(student: String, title: String, picked: List<Question>, minutes: Int, onReady: (String) -> Unit) =
+  fun startManual(student: String, title: String, selected: List<Question>, minutes: Int,
+    marks: Map<String, String>, onReady: (String) -> Unit) =
     viewModelScope.launch {
+      val picked = selected.map { q ->
+        val value = marks[q.uid]?.toDoubleOrNull()
+        if (q.type == "CQ" || value == null || value <= 0) q
+        else q.copy(marks = value, json = JSONObject(q.json).put("marks", value).toString())
+      }
       if (picked.isEmpty() || minutes < 1) message = "Select questions and enter minutes above 0"
       else { message = ""; onReady(create(student, title.ifBlank { "Custom exam" }, picked, minutes)) }
     }
@@ -101,6 +107,7 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
   var title by rememberSaveable { mutableStateOf("") }
   var picking by rememberSaveable { mutableStateOf(false) }
   var selected by rememberSaveable { mutableStateOf("") }
+  val custom = remember { mutableStateMapOf<String, String>() }
   if (exam != null) {
     BackHandler { openId = "" }
     if (exam.submitted) Result(exam, vm) { openId = "" } else Running(exam, vm)
@@ -114,8 +121,8 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
       item {
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Exam title") })
         OutlinedTextField(minutes, { minutes = it }, Modifier.fillMaxWidth(), label = { Text("Minutes") })
-        Text("${picked.size} selected, ${picked.sumOf { it.marks }} marks, for $target")
-        Button({ vm.startManual(target, title, picked, minutes.toIntOrNull() ?: 0) { openId = it; picking = false; selected = "" } }) { Text("Start exam") }
+        Text("${picked.size} selected, ${picked.sumOf { q -> custom[q.uid]?.toDoubleOrNull()?.takeIf { it > 0 && q.type != "CQ" } ?: q.marks }} marks, for $target")
+        Button({ vm.startManual(target, title, picked, minutes.toIntOrNull() ?: 0, custom.toMap()) { openId = it; picking = false; selected = "" } }) { Text("Start exam") }
         TextButton({ picking = false }) { Text("Back") }
         if (vm.message.isNotEmpty()) Text(vm.message, color = MaterialTheme.colorScheme.error)
       }
@@ -124,6 +131,8 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
           Checkbox(q.uid in ids, { on -> selected = (if (on) ids + q.uid else ids - q.uid).joinToString(",") })
           Text("${q.type}, ${q.subject}, ${q.chapter}: ${q.text}")
         }
+        if (q.uid in ids && q.type != "CQ") OutlinedTextField(custom[q.uid] ?: "${q.marks}", { custom[q.uid] = it },
+          label = { Text("Marks in this exam") })
       }
     }
     return

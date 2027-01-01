@@ -31,5 +31,6 @@ interface QuestionDao {
   @Insert suspend fun insertSubparts(s: List<CqSubpart>)
   @Insert suspend fun insertRecord(r: ImportRecord)
   @Delete suspend fun delete(q: Question)
+  @Update suspend fun update(q: Question)
   @Query("UPDATE questions SET favourite = NOT favourite WHERE uid = :id") suspend fun toggleFavourite(id: String)
 }

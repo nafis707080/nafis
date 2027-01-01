@@ -68,13 +68,14 @@ fun writeExamPdf(context: Context, uri: Uri, exam: Exam) {
       q.optJSONArray("subparts").objects().filterNotNull().map { "    ${it.optString("label")}) ${it.optString("question")} [${it.optDouble("marks")}]" }
     (listOf("${i + 1}. $body [${q.optDouble("marks")}]") + extra).joinToString("\n")
   }
+  val images = listOf("", "") + exam.questions().map { it.optString("image") }
   val paint = TextPaint().apply { textSize = 12f; isAntiAlias = true }
   val document = PdfDocument()
   try {
     var number = 1
     var page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, number).create())
     var y = 40f
-    lines.forEach { block ->
+    lines.forEachIndexed { index, block ->
       // One layout per line keeps a long question from running off the page.
       block.split("\n").forEach { line ->
         val layout = StaticLayout.Builder.obtain(line, 0, line.length, paint, 515).build()
@@ -88,6 +89,25 @@ fun writeExamPdf(context: Context, uri: Uri, exam: Exam) {
         layout.draw(page.canvas)
         page.canvas.restore()
         y += layout.height + 4f
+      }
+      val name = images[index]
+      if (Regex("[A-Za-z0-9-]+(\\.[a-z0-9]+)?").matches(name)) {
+        val path = java.io.File(java.io.File(context.filesDir, "attachments"), name).path
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(path, bounds)
+        val bitmap = android.graphics.BitmapFactory.decodeFile(path,
+          android.graphics.BitmapFactory.Options().apply { inSampleSize = (bounds.outWidth / 1000).coerceAtLeast(1) })
+        if (bitmap != null) {
+          val scale = minOf(1f, 400f / bitmap.width, 300f / bitmap.height)
+          val height = bitmap.height * scale
+          if (y + height > 802f) {
+            document.finishPage(page)
+            page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, ++number).create())
+            y = 40f
+          }
+          page.canvas.drawBitmap(bitmap, null, android.graphics.RectF(40f, y, 40f + bitmap.width * scale, y + height), null)
+          y += height
+        }
       }
       y += 10f
     }

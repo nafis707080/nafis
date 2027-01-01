@@ -120,7 +120,8 @@ fun NotesLibrary(vm: NotesViewModel = hiltViewModel()) {
         OutlinedTextField(d.className, { vm.draft = d.copy(className = it) }, pad, label = { Text("Class") })
         OutlinedTextField(d.subject, { vm.draft = d.copy(subject = it) }, pad, label = { Text("Subject") })
         OutlinedTextField(d.chapter, { vm.draft = d.copy(chapter = it) }, pad, label = { Text("Chapter") })
-        OutlinedTextField(d.body, { vm.draft = d.copy(body = it) }, pad, label = { Text("Note") }, minLines = 5)
+        OutlinedTextField(d.body, { vm.draft = d.copy(body = it) }, pad, label = { Text("Note (# heading, - bullet, **bold**)") }, minLines = 5)
+        if (d.body.isNotBlank()) FormattedText(d.body, pad)
         TextButton({ vm.draft = d.copy(favourite = !d.favourite) }) { Text(if (d.favourite) "★ Favourite" else "☆ Add to favourites") }
         TextButton({ pick.launch(arrayOf("application/pdf", "image/*")) }) { Text("Attach PDF or image") }
         if (vm.message.isNotEmpty()) Text(vm.message, pad, color = MaterialTheme.colorScheme.error)

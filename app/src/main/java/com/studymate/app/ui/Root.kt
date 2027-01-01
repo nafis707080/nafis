@@ -72,7 +72,7 @@ fun StudyMateRoot() {
         composable(Dest.Exams.name) { ExamCenter() }
         composable(Dest.Library.name) { Library() }
         composable(Dest.Tuition.name) { Tuition() }
-        composable(Dest.More.name) { Column(Modifier.verticalScroll(rememberScrollState())) { ThemeSettings(); BackupScreen(); Reports() } }
+        composable(Dest.More.name) { Column(Modifier.verticalScroll(rememberScrollState())) { ThemeSettings(); BackupScreen(); Reports(); ManageSection() } }
       }
     }
   }
