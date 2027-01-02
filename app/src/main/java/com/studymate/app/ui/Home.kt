@@ -37,6 +37,7 @@ fun Dashboard(vm: HomeViewModel = hiltViewModel(), go: (String) -> Unit) {
         Button({ go("Library") }) { Text("Library") }
         Button({ go("Tuition") }) { Text("Tuition") }
       }
+      Button({ go("Schedule") }, pad) { Text("Daily schedule") }
       Text("Recent exams", pad, style = MaterialTheme.typography.titleMedium)
     }
     items(exams.take(3)) { Text(it.title + if (it.submitted) ": ${it.score} / ${it.total}" else ": in progress", pad) }

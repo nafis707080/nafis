@@ -15,9 +15,9 @@ import org.json.JSONObject
 
 // Parents come before children, so inserts respect foreign keys.
 private val TABLES = listOf("classes", "subjects", "chapters", "questions", "question_options", "cq_subparts",
-    "import_history", "exams", "students", "attendance", "payments", "notes", "schedules", "accounts", "money")
-private const val SCHEMA = 10
-private val ADDED = mapOf("notes" to 5, "schedules" to 6, "accounts" to 10, "money" to 10)
+    "import_history", "exams", "students", "attendance", "payments", "notes", "schedules", "accounts", "money", "activities")
+private const val SCHEMA = 11
+private val ADDED = mapOf("notes" to 5, "schedules" to 6, "accounts" to 10, "money" to 10, "activities" to 11)
 private val FILE_ENTRY = Regex("attachments/[A-Za-z0-9-]+(\\.[a-z0-9]+)?")
 
 class BackupRepository @Inject constructor(private val db: StudyDatabase,

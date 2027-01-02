@@ -48,6 +48,9 @@ object DatabaseModule {
         db.execSQL("CREATE TABLE IF NOT EXISTS `accounts` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `saving` INTEGER NOT NULL, `target` INTEGER NOT NULL, PRIMARY KEY(`id`))")
         db.execSQL("CREATE TABLE IF NOT EXISTS `money` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `amount` INTEGER NOT NULL, `fromId` TEXT NOT NULL, `toId` TEXT NOT NULL, `category` TEXT NOT NULL, `person` TEXT NOT NULL, `date` TEXT NOT NULL, `due` TEXT NOT NULL, `note` TEXT NOT NULL, `deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))")
       }
+    }, object : androidx.room.migration.Migration(10, 11) {
+      override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) =
+        db.execSQL("CREATE TABLE IF NOT EXISTS `activities` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `startTime` TEXT NOT NULL, `endTime` TEXT NOT NULL, `category` TEXT NOT NULL, `note` TEXT NOT NULL, `day` INTEGER NOT NULL, `date` TEXT NOT NULL, `replaces` TEXT NOT NULL, PRIMARY KEY(`id`))")
     }).build()
 }
 
