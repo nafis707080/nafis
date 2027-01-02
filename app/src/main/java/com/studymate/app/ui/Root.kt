@@ -30,8 +30,8 @@ class AcademicViewModel @Inject constructor(repo: AcademicRepository) : ViewMode
   init { viewModelScope.launch { repo.seed() } }
 }
 
-private enum class Dest(val label: String) { Home("Home"), Exams("Exams"), Library("Library"), Tuition("Tuition"), More("More") }
-private val icons = listOf(Icons.Default.Home, Icons.Default.Edit, Icons.Default.List, Icons.Default.Person, Icons.Default.Settings)
+private enum class Dest(val label: String) { Home("Home"), Exams("Exams"), Library("Library"), Tuition("Tuition"), Account("Account"), More("More") }
+private val icons = listOf(Icons.Default.Home, Icons.Default.Edit, Icons.Default.List, Icons.Default.Person, Icons.Default.ShoppingCart, Icons.Default.Settings)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +72,7 @@ fun StudyMateRoot() {
         composable(Dest.Exams.name) { ExamCenter() }
         composable(Dest.Library.name) { Library() }
         composable(Dest.Tuition.name) { Tuition() }
+        composable(Dest.Account.name) { AccountScreen() }
         composable(Dest.More.name) { Column(Modifier.verticalScroll(rememberScrollState())) { ThemeSettings(); BackupScreen(); Reports(); ManageSection() } }
       }
     }

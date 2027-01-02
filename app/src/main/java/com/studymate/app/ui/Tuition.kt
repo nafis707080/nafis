@@ -185,7 +185,7 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
           AttendanceCalendar(days)
           ScheduleSection(student.id, schedules.filter { it.studentId == student.id }, { vm.addSlots(it) }, { vm.removeSlot(it) })
           OutlinedTextField(amount, { amount = it }, label = { Text("Payment amount (৳)") })
-          OutlinedTextField(method, { method = it }, label = { Text("Method") })
+          Choice("Paid into", listOf("Cash", "Bank", "bKash", "Nagad") + payments.map { it.method }, method) { method = it.ifEmpty { "Cash" } }
           DateButton("Paid on", payDate) { payDate = it }
           val value = amount.toLongOrNull() ?: 0L
           Button({

@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.studymate.app.data.*
 
-private fun csv(rows: List<List<Any>>) = "\uFEFF" + rows.joinToString("\r\n") { row ->
+fun csv(rows: List<List<Any>>) = "\uFEFF" + rows.joinToString("\r\n") { row ->
   row.joinToString(",") { cell ->
     var text = cell.toString()
     // Stops spreadsheet apps from running a cell as a formula.

@@ -142,7 +142,7 @@ private fun lines(q: Question, number: Int, guide: Boolean): String {
   return out.joinToString("\n")
 }
 
-private fun writeSetPdf(context: Context, uri: Uri, heading: String, blocks: List<String>) {
+fun writeSetPdf(context: Context, uri: Uri, heading: String, blocks: List<String>) {
   val paint = TextPaint().apply { textSize = 12f; isAntiAlias = true }
   fun layout(text: String) = StaticLayout.Builder.obtain(text, 0, text.length, paint, 515).build()
   val document = PdfDocument()
