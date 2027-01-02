@@ -9,7 +9,12 @@ import com.studymate.app.ui.StudyMateRoot
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.HiltAndroidApp
 
-@HiltAndroidApp class StudyMateApp : Application()
+@HiltAndroidApp class StudyMateApp : Application() {
+  override fun onCreate() {
+    super.onCreate()
+    kotlin.concurrent.thread { Drive.watch(this) }
+  }
+}
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
