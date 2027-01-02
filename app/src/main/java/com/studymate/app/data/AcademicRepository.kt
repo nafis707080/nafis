@@ -51,6 +51,9 @@ object DatabaseModule {
     }, object : androidx.room.migration.Migration(10, 11) {
       override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) =
         db.execSQL("CREATE TABLE IF NOT EXISTS `activities` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `startTime` TEXT NOT NULL, `endTime` TEXT NOT NULL, `category` TEXT NOT NULL, `note` TEXT NOT NULL, `day` INTEGER NOT NULL, `date` TEXT NOT NULL, `replaces` TEXT NOT NULL, PRIMARY KEY(`id`))")
+    }, object : androidx.room.migration.Migration(11, 12) {
+      override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) =
+        db.execSQL("CREATE TABLE IF NOT EXISTS `reminders` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `note` TEXT NOT NULL, `student` TEXT NOT NULL, `className` TEXT NOT NULL, `subject` TEXT NOT NULL, `examDate` TEXT NOT NULL, `examTime` TEXT NOT NULL, `remindAt` INTEGER NOT NULL, `done` INTEGER NOT NULL, PRIMARY KEY(`id`))")
     }).build()
 }
 

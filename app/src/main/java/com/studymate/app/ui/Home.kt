@@ -30,6 +30,7 @@ fun Dashboard(vm: HomeViewModel = hiltViewModel(), go: (String) -> Unit) {
   val pad = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
   LazyColumn(Modifier.fillMaxSize()) {
     item { TodayClasses() }
+    item { Upcoming({ go("Reminders") }) }
     item { TuitionSummary() }
     item {
       Row(pad, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

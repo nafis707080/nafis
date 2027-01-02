@@ -74,6 +74,7 @@ fun StudyMateRoot() {
         composable(Dest.Tuition.name) { Tuition() }
         composable(Dest.Account.name) { AccountScreen() }
         composable("Schedule") { ScheduleScreen() }
+        composable("Reminders") { RemindersScreen() }
         composable(Dest.More.name) { Column(Modifier.verticalScroll(rememberScrollState())) { ThemeSettings(); BackupScreen(); Reports(); ManageSection() } }
       }
     }
