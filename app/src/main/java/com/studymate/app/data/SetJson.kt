@@ -22,7 +22,7 @@ fun parseSet(input: String): ParseResult = try {
             if (year > 0) q.put("ownYear", year)
             q.put("source", JSONObject().put("type", "CUSTOM").put("board", board.ifEmpty { root.s("board") })
                 .put("year", if (year > 0) year else root.optInt("year")))
-            if (!q.has("marks")) q.put("marks", if (type == "sq") 2 else 1)
+            if (!q.has("marks")) q.put("marks", if (type == "sq") 2 else if (type == "cq") 10 else 1)
             if (type == "mcq") q.optJSONObject("options")?.let { map ->
                 val answer = q.s("answer")
                 require(answer.isEmpty() || map.has(answer)) { "answer \"$answer\" is not one of the options" }

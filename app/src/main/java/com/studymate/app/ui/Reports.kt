@@ -61,12 +61,17 @@ fun Reports(vm: TuitionViewModel = hiltViewModel(), home: HomeViewModel = hiltVi
 }
 
 /** Question paper without answers, with wrapped text and page breaks. */
-fun writeExamPdf(context: Context, uri: Uri, exam: Exam) {
+fun writeExamPdf(context: Context, uri: Uri, exam: Exam, key: Boolean = false) {
   val lines = listOf(exam.title, org.json.JSONObject(exam.answers).optString("header"), "Total marks: ${exam.total}") + exam.questions().mapIndexed { i, q ->
     val body = q.optString(if (q.optString("type") == "CQ") "stimulus" else "question")
     val extra = q.optJSONArray("options").objects().filterNotNull().map { "    ${it.optString("label")}. ${it.optString("text")}" } +
       q.optJSONArray("subparts").objects().filterNotNull().map { "    ${it.optString("label")}) ${it.optString("question")} [${it.optDouble("marks")}]" }
-    (listOf("${i + 1}. $body [${q.optDouble("marks")}]") + extra).joinToString("\n")
+    val answers = if (!key) emptyList() else {
+      val parts = q.optJSONArray("subparts").objects().filterNotNull().map { "    ${it.optString("label")}) ${it.optString("model_answer")}" }
+      val single = correctLabels(q).joinToString().ifEmpty { q.optString("model_answer") }
+      listOf("    Answer: ${single.ifBlank { if (parts.isEmpty()) "not provided" else "" }}") + parts
+    }
+    (listOf("${i + 1}. $body [${q.optDouble("marks")}]") + extra + answers).joinToString("\n")
   }
   val images = listOf("", "", "") + exam.questions().map { it.optString("image") }
   val paint = TextPaint().apply { textSize = 12f; isAntiAlias = true }

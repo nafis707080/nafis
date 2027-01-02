@@ -109,11 +109,20 @@ class ExamViewModel @Inject constructor(private val repo: ExamRepository, privat
     return ok
   }
 
-  fun saveCustom(title: String, header: String, items: List<JSONObject>) {
-    val exam = Exam(UUID.randomUUID().toString(), title, JSONArray(items).toString(),
-      JSONObject().put("custom", true).put("header", header).toString(), System.currentTimeMillis(), false, 0.0,
+  var editingExam: Exam? = null
+  fun load(e: Exam?) {
+    editingExam = e
+    paper.clear()
+    e?.questions()?.forEach { paper.add(it.toString()) }
+    message = ""
+  }
+
+  fun saveCustom(title: String, header: String, items: List<JSONObject>, meta: JSONObject) {
+    val exam = Exam(editingExam?.id ?: UUID.randomUUID().toString(), title, JSONArray(items).toString(),
+      meta.put("custom", true).put("header", header).toString(), System.currentTimeMillis(), false, 0.0,
       items.sumOf { it.optDouble("marks") })
     paper.clear()
+    editingExam = null
     message = ""
     viewModelScope.launch { repo.create(exam) }
   }
@@ -180,16 +189,17 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
     return
   }
   val context = LocalContext.current
+  var answerKey by rememberSaveable { mutableStateOf(false) }
   var paper by rememberSaveable { mutableStateOf("") }
   val pdf = rememberLauncherForActivityResult(CreateDocument("application/pdf")) { uri ->
     val e = exams.firstOrNull { it.id == paper }
-    if (uri != null && e != null) vm.message = try { writeExamPdf(context, uri, e); "PDF saved" }
+    if (uri != null && e != null) vm.message = try { writeExamPdf(context, uri, e, answerKey); "PDF saved" }
       catch (error: Exception) { "Failed: ${error.message}" }
   }
   LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
     item {
       Button({ picking = true; vm.message = "" }) { Text("Choose questions myself") }
-      Button({ screen = "custom"; vm.message = "" }) { Text("Custom exam (offline paper)") }
+      Button({ vm.load(null); screen = "custom" }) { Text("Custom exam (offline paper)") }
       Button({ screen = "live"; vm.message = "" }) { Text("Live exam on this phone") }
       if (vm.message.isNotEmpty()) Text(vm.message)
     }
@@ -197,7 +207,9 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
       ListItem(headlineContent = { Text(e.title) },
         supportingContent = { Text(if (JSONObject(e.answers).optBoolean("custom")) "Offline paper, ${e.total} marks" else if (!e.submitted) "In progress" else if (pending(e.questions(), JSONObject(e.answers))) "Pending evaluation" else "Score ${e.score} / ${e.total} (${if (e.total > 0) (e.score * 100 / e.total).toInt() else 0}%)") },
         trailingContent = { Row {
-          TextButton({ paper = e.id; pdf.launch("exam.pdf") }) { Text("PDF") }
+          TextButton({ answerKey = false; paper = e.id; pdf.launch("exam.pdf") }) { Text("PDF") }
+          TextButton({ answerKey = true; paper = e.id; pdf.launch("answer-key.pdf") }) { Text("Key") }
+          if (JSONObject(e.answers).optBoolean("custom")) TextButton({ vm.load(e); screen = "custom" }) { Text("Edit") }
           if (!JSONObject(e.answers).optBoolean("custom")) TextButton({ openId = e.id }) { Text(if (e.submitted) "Review" else "Resume") }
         } })
     }

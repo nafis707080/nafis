@@ -60,6 +60,7 @@ fun AccountScreen(vm: AccountViewModel = hiltViewModel()) {
   var note by remember { mutableStateOf("") }
   var date by remember { mutableStateOf(LocalDate.now().toString()) }
   var due by remember { mutableStateOf("") }
+  var editId by remember { mutableStateOf("") }
   var editing by remember { mutableStateOf<MoneyAccount?>(null) }
   var deleting by remember { mutableStateOf<Entry?>(null) }
   var year by remember { mutableStateOf("") }
@@ -125,10 +126,11 @@ fun AccountScreen(vm: AccountViewModel = hiltViewModel()) {
         val valid = value > 0 && (kind !in takesOut || source.isNotEmpty()) && (kind !in bringsIn || target.isNotEmpty()) &&
           source != target && (kind !in withPerson || person.isNotBlank())
         Button({
-          vm.add(Entry(UUID.randomUUID().toString(), kind, value, source, target, if (kind in withPerson) "" else category.trim(),
+          vm.add(Entry(editId.ifEmpty { UUID.randomUUID().toString() }, kind, value, source, target, if (kind in withPerson) "" else category.trim(),
             if (kind in withPerson) person.trim() else "", date, if (kind == "Lent" || kind == "Borrowed") due else "", note.trim()))
-          amount = ""; note = ""; due = ""
-        }, enabled = valid) { Text("Save entry") }
+          amount = ""; note = ""; due = ""; editId = ""
+        }, enabled = valid) { Text(if (editId.isEmpty()) "Save entry" else "Update entry") }
+        if (editId.isNotEmpty()) TextButton({ editId = ""; amount = ""; note = ""; due = "" }) { Text("Cancel editing") }
 
         val people = live.filter { it.type in withPerson }.groupBy { it.person.lowercase() }.values
         people.forEach { list ->
@@ -140,7 +142,8 @@ fun AccountScreen(vm: AccountViewModel = hiltViewModel()) {
         }
         students.filter { it.active }.forEach { s ->
           val owed = dueAmount(s.fee, s.joined, YearMonth.now(), payments.filter { it.studentId == s.id }.sumOf { it.amount })
-          if (owed > 0) Text("Tuition due from ${s.name}: ৳$owed")
+          if (owed > 0) Text("Tuition due from ${s.name}: ৳$owed, " +
+            if (payments.any { it.studentId == s.id && it.date.startsWith(YearMonth.now().toString()) }) "partly paid" else "unpaid this month")
         }
 
         Text("History", style = MaterialTheme.typography.titleMedium)
@@ -164,7 +167,14 @@ fun AccountScreen(vm: AccountViewModel = hiltViewModel()) {
       Column(pad) {
         Text("${row[0]}  ${row[1]}  ৳${row[2]}")
         Text("${row[3]}  ${row[4]}  ${row[5]}", style = MaterialTheme.typography.bodySmall)
-        if (entry != null && !entry.deleted) TextButton({ deleting = entry }) { Text("Delete") }
+        if (entry != null && !entry.deleted) Row {
+          TextButton({
+            editId = entry.id; kind = entry.type; amount = "${entry.amount}"; from = nameOf(entry.fromId); to = nameOf(entry.toId)
+            category = entry.category; person = entry.person; note = entry.note; date = entry.date; due = entry.due
+            message = "Editing an entry: change it in the form above."
+          }) { Text("Edit") }
+          TextButton({ deleting = entry }) { Text("Delete") }
+        }
         HorizontalDivider()
       }
     }

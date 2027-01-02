@@ -84,6 +84,11 @@ class NotesViewModel @Inject constructor(repo: NoteRepository,
     editing = false
   }
 
+  /** Deletes files for good, except ones another note still uses. */
+  fun purge(names: Set<String>, noteId: String, all: List<Note>) {
+    names.filter { name -> all.none { it.id != noteId && it.files.contains(name) } }.forEach { File(dir, it).delete() }
+  }
+
   fun delete(n: Note) = viewModelScope.launch {
     dao.delete(n)
     JSONArray(n.files).objects().filterNotNull().forEach { File(dir, it.getString("file")).delete() }
@@ -112,6 +117,7 @@ fun NotesLibrary(vm: NotesViewModel = hiltViewModel()) {
   var favourites by rememberSaveable { mutableStateOf(false) }
   var deleting by remember { mutableStateOf(false) }
   var removing by remember { mutableStateOf(false) }
+  var purging by remember { mutableStateOf(false) }
   var selected by remember { mutableStateOf(setOf<String>()) }
   val pick = rememberLauncherForActivityResult(OpenDocument()) { it?.let { uri -> vm.attach(uri) } }
   val pad = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
@@ -195,6 +201,7 @@ fun NotesLibrary(vm: NotesViewModel = hiltViewModel()) {
           Column(Modifier.padding(8.dp)) {
             if (removing) Checkbox(name in selected, { on -> selected = if (on) selected + name else selected - name })
             if (a.optString("type").startsWith("image/")) QuestionImage(name)
+            if (a.optString("type").startsWith("video/")) VideoAttachment(name)
             if (a.optString("type") == "application/pdf") PdfPage(name, 0, 300, Modifier.width(150.dp))
             Text("${java.io.File(context.filesDir, "attachments/$name").length() / 1024} KB")
             TextButton({ vm.open(a) }) { Text("${a.optString("type").substringBefore('/').uppercase()}: ${a.optString("name")}") }
@@ -207,6 +214,7 @@ fun NotesLibrary(vm: NotesViewModel = hiltViewModel()) {
             vm.update(d.copy(files = JSONArray(files.filter { it.getString("file") !in selected }).toString()))
             removing = false; selected = emptySet()
           }) { Text("Remove ${selected.size} from note") }
+          if (!vm.editing && removing && selected.isNotEmpty()) TextButton({ purging = true }) { Text("Delete permanently") }
           if (vm.editing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ vm.message = ""; vm.save() }, enabled = d.title.isNotBlank()) { Text("Save") }
             OutlinedButton({ vm.message = ""; vm.editing = false; vm.draft = stored }) { Text("Cancel") }
@@ -219,6 +227,12 @@ fun NotesLibrary(vm: NotesViewModel = hiltViewModel()) {
     if (!vm.editing) SmallFloatingActionButton({ vm.editing = true; removing = false },
       Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Text("✎") }
   }
+  if (purging) AlertDialog(onDismissRequest = { purging = false }, title = { Text("Delete ${selected.size} file(s) for good?") },
+    confirmButton = { TextButton({
+      vm.update(d.copy(files = JSONArray(files.filter { it.getString("file") !in selected }).toString()))
+      vm.purge(selected, d.id, notes); purging = false; removing = false; selected = emptySet()
+    }) { Text("Delete") } },
+    dismissButton = { TextButton({ purging = false }) { Text("Cancel") } })
   if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete this note?") },
     confirmButton = { TextButton({ deleting = false; vm.editing = false; vm.delete(d) }) { Text("Delete") } },
     dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } })

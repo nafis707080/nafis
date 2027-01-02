@@ -30,6 +30,7 @@ fun Dashboard(vm: HomeViewModel = hiltViewModel(), go: (String) -> Unit) {
   val pad = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
   LazyColumn(Modifier.fillMaxSize()) {
     item { TodayClasses() }
+    item { RecentActivity() }
     item { Upcoming({ go("Reminders") }) }
     item { TuitionSummary() }
     item {
@@ -94,5 +95,19 @@ private fun TodayClasses(vm: TuitionViewModel = hiltViewModel()) {
       confirmButton = { TextButton({ vm.mark(moving, "Rescheduled", "", newDate, start, end, reason); moving = "" },
         enabled = start.isNotEmpty() && end > start) { Text("Save") } },
       dismissButton = { TextButton({ moving = "" }) { Text("Cancel") } })
+  }
+}
+
+@Composable
+private fun RecentActivity(vm: TuitionViewModel = hiltViewModel()) {
+  val students by vm.students.collectAsState(emptyList())
+  val payments by vm.payments.collectAsState(emptyList())
+  val attendance by vm.attendance.collectAsState(emptyList())
+  val names = students.associate { it.id to it.name }
+  val recent = (payments.map { it.date to "${names[it.studentId].orEmpty()} paid ৳${it.amount}" } +
+    attendance.map { it.date to "${names[it.studentId].orEmpty()}: ${it.status}" }).sortedByDescending { it.first }.take(5)
+  Column(Modifier.padding(horizontal = 16.dp)) {
+    if (recent.isNotEmpty()) Text("Recent activity", style = MaterialTheme.typography.titleMedium)
+    recent.forEach { Text("${it.first}  ${it.second}") }
   }
 }

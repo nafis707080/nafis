@@ -17,7 +17,7 @@ interface MoneyDao {
   @Query("SELECT * FROM money ORDER BY date DESC, rowid DESC") fun entries(): Flow<List<Entry>>
   @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun seed(items: List<MoneyAccount>)
   @Upsert suspend fun save(a: MoneyAccount)
-  @Insert suspend fun add(e: Entry)
+  @Upsert suspend fun add(e: Entry)
   @Query("UPDATE money SET deleted = 1 WHERE id = :id") suspend fun remove(id: String)
   @Query("UPDATE payments SET method = :newName WHERE method = :oldName COLLATE NOCASE") suspend fun renamePayments(oldName: String, newName: String)
 }

@@ -15,7 +15,7 @@ data class Exam(@PrimaryKey val id: String, val title: String, val snapshot: Str
 interface ExamDao {
   @Query("SELECT * FROM exams ORDER BY endAt DESC") fun all(): Flow<List<Exam>>
   @Query("SELECT * FROM exams WHERE id = :id") suspend fun get(id: String): Exam?
-  @Insert suspend fun insert(e: Exam)
+  @Upsert suspend fun insert(e: Exam)
   @Query("UPDATE exams SET answers = :answers WHERE id = :id AND submitted = 0") suspend fun save(id: String, answers: String)
   @Query("UPDATE exams SET answers = :answers, score = :score WHERE id = :id AND submitted = 1") suspend fun mark(id: String, answers: String, score: Double)
   @Query("UPDATE exams SET submitted = 1, score = :score WHERE id = :id AND submitted = 0") suspend fun finish(id: String, score: Double)

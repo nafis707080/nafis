@@ -24,7 +24,9 @@ data class WrittenPart(val key: String, val prompt: String, val max: Double, val
 
 fun writtenParts(q: JSONObject, index: Int): List<WrittenPart> = when (q.optString("type")) {
     "SQ" -> listOf(WrittenPart("${index}_0", "Your answer", q.optDouble("marks"), q.optString("model_answer")))
-    "CQ" -> q.optJSONArray("subparts").objects().filterNotNull().mapIndexed { p, s ->
+    "CQ" -> if (q.optJSONArray("subparts").objects().isEmpty())
+        listOf(WrittenPart("${index}_0", "Your answer", q.optDouble("marks"), q.optString("model_answer")))
+    else q.optJSONArray("subparts").objects().filterNotNull().mapIndexed { p, s ->
         WrittenPart("${index}_$p", "${s.optString("label")}) ${s.optString("question")}", s.optDouble("marks"), s.optString("model_answer")) }
     else -> emptyList()
 }

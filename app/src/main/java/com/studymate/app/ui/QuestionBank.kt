@@ -99,6 +99,8 @@ class QuestionViewModel @Inject constructor(private val repo: QuestionRepository
     list.forEachIndexed { i, q -> db.questions().update(q.copy(json = JSONObject(q.json).put("order", i).toString())) }
   }
 
+  fun favourite(q: Question) = task("") { repo.toggleFavourite(q) }
+
   fun delete(items: List<Question>) = task("Deleted") { items.forEach { repo.delete(it) } }
 }
 
@@ -306,6 +308,7 @@ fun QuestionBank(vm: QuestionViewModel = hiltViewModel()) {
           TextButton({ vm.message = ""; vm.draft = draftOf(q) }) { Text("Edit") }
           TextButton({ vm.move(inSet, i, i - 1) }, enabled = i > 0 && !vm.busy) { Text("↑") }
           TextButton({ vm.move(inSet, i, i + 1) }, enabled = i < inSet.lastIndex && !vm.busy) { Text("↓") }
+          TextButton({ vm.favourite(q) }) { Text(if (q.favourite) "★" else "☆") }
           TextButton({ deleting = listOf(q) }) { Text("Delete") }
         }
         HorizontalDivider()

@@ -26,14 +26,18 @@ private fun Input(label: String, value: String, onChange: (String) -> Unit) =
 /** An offline paper: build it, preview it, then print the PDF. */
 @Composable
 fun CustomExam(vm: ExamViewModel, close: () -> Unit) {
-  var cls by rememberSaveable { mutableStateOf("") }
-  var subject by rememberSaveable { mutableStateOf("") }
-  var chapter by rememberSaveable { mutableStateOf("") }
-  var chapterTitle by rememberSaveable { mutableStateOf("") }
-  var title by rememberSaveable { mutableStateOf("") }
-  var types by rememberSaveable { mutableStateOf("MCQ") }
+  val old = vm.editingExam?.let { JSONObject(it.answers) }
+  var cls by rememberSaveable { mutableStateOf(old?.optString("cls").orEmpty()) }
+  var subject by rememberSaveable { mutableStateOf(old?.optString("subject").orEmpty()) }
+  var chapter by rememberSaveable { mutableStateOf(old?.optString("chapter").orEmpty()) }
+  var chapterTitle by rememberSaveable { mutableStateOf(old?.optString("chapterTitle").orEmpty()) }
+  var title by rememberSaveable { mutableStateOf(vm.editingExam?.title.orEmpty()) }
+  var types by rememberSaveable { mutableStateOf(old?.optString("types").orEmpty().ifEmpty { "MCQ" }) }
   var json by rememberSaveable { mutableStateOf("") }
   val marks = remember { mutableStateMapOf("MCQ" to "1", "SQ" to "2", "CQ" to "10") }
+  LaunchedEffect(Unit) {
+    vm.paper.map { JSONObject(it) }.forEach { marks[it.optString("type")] = "${it.optDouble("marks")}" }
+  }
   val times = remember { mutableStateMapOf<String, String>() }
   var overall by rememberSaveable { mutableStateOf("") }
   val d = vm.draft
@@ -87,7 +91,8 @@ fun CustomExam(vm: ExamViewModel, close: () -> Unit) {
       Button({
         val header = "Class $cls, $subject, chapter $chapter $chapterTitle\nDuration: $duration minutes (" +
           chosen.joinToString { "$it ${times[it].orEmpty().ifEmpty { "-" }}" } + ")"
-        vm.saveCustom(title, header, questions.map { applyMarks(it, marks[it.optString("type")]?.toDoubleOrNull()) })
+        vm.saveCustom(title, header, questions.map { applyMarks(it, marks[it.optString("type")]?.toDoubleOrNull()) },
+          JSONObject().put("cls", cls).put("subject", subject).put("chapter", chapter).put("chapterTitle", chapterTitle).put("types", types))
         close()
       }, enabled = ready && title.isNotBlank() && questions.isNotEmpty()) { Text("Save exam") }
     }

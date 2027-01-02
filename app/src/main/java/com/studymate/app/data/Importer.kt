@@ -58,9 +58,10 @@ fun parseQuestions(input: String): ParseResult {
                 }
                 "CQ" -> {
                     val parts = q.optJSONArray("subparts").objects()
-                    need(parts.map { it?.str("label") } == listOf("ক", "খ", "গ", "ঘ"), "CQ needs subparts ক, খ, গ, ঘ in order")
+                    need(parts.isEmpty() || parts.map { it?.str("label") } == listOf("ক", "খ", "গ", "ঘ"), "CQ needs subparts ক, খ, গ, ঘ in order")
                     need(parts.all { it!!.str("question").isNotEmpty() && it.optDouble("marks") > 0 }, "every subpart needs a question and marks")
-                    q.put("marks", parts.sumOf { it!!.optDouble("marks") })
+                    if (parts.isNotEmpty()) q.put("marks", parts.sumOf { it!!.optDouble("marks") })
+                    else need(q.optDouble("marks") > 0, "marks must be above 0")
                 }
                 else -> need(false, "type must be MCQ, CQ or SQ")
             }
