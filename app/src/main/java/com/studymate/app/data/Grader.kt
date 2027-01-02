@@ -14,7 +14,7 @@ fun grade(questions: List<JSONObject>, answers: JSONObject): Double = questions.
     val chosen = chosenLabels(answers, i)
     val q = questions[i]
     when {
-        chosen.isEmpty() -> 0.0
+        chosen.isEmpty() || correctLabels(q).isEmpty() -> 0.0
         chosen == correctLabels(q) -> q.getDouble("marks")
         else -> -q.optDouble("negative_marks", 0.0)
     }

@@ -22,7 +22,7 @@ fun Choice(label: String, options: List<String>, value: String, onChange: (Strin
   Box {
     TextButton({ open = true }) { Text("$label: ${value.ifEmpty { "All" }}") }
     DropdownMenu(open, { open = false }) {
-      (listOf("") + options.filter { it.isNotBlank() && it != "0" }.distinct().sorted()).forEach { o ->
+      (listOf("") + options.filter { it.isNotBlank() && it != "0" }.distinct().sortedWith(compareBy({ it.toIntOrNull() ?: Int.MAX_VALUE }, { it }))).forEach { o ->
         DropdownMenuItem({ Text(o.ifEmpty { "All" }) }, { onChange(o); open = false })
       }
     }

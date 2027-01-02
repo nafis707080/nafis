@@ -49,13 +49,12 @@ fun parseQuestions(input: String): ParseResult {
                     need(options.all { it!!.opt("is_correct") is Boolean }, "is_correct must be true or false")
                     val correct = options.count { it!!.optBoolean("is_correct") }
                     val mode = q.str("answer_mode").ifEmpty { if (correct > 1) "MULTIPLE" else "SINGLE" }
-                    need(mode == "SINGLE" && correct == 1 || mode == "MULTIPLE" && correct >= 1, "correct answers do not match answer_mode")
+                    need(correct == 0 || mode == "SINGLE" && correct == 1 || mode == "MULTIPLE" && correct >= 1, "correct answers do not match answer_mode")
                     need(q.optDouble("marks") > 0, "marks must be above 0")
                     need(q.optDouble("negative_marks", 0.0) >= 0, "negative_marks cannot be negative")
                 }
                 "SQ" -> {
-                    need(q.str("model_answer").isNotEmpty(), "model_answer is missing")
-                    need(q.optDouble("marks") > 0, "marks must be above 0")
+                                        need(q.optDouble("marks") > 0, "marks must be above 0")
                 }
                 "CQ" -> {
                     val parts = q.optJSONArray("subparts").objects()

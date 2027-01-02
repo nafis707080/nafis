@@ -37,7 +37,7 @@ class ExamViewModel @Inject constructor(private val repo: ExamRepository, privat
   var message by mutableStateOf("")
 
   fun start(student: String, chapter: String, level: String, subject: String, counts: Map<String, Int>, minutes: Int, onReady: (String) -> Unit) = viewModelScope.launch {
-    val all = bank.questions.first().filter {
+    val all = bank.questions.first().filter { (it.type != "MCQ" || correctLabels(JSONObject(it.json)).isNotEmpty()) &&
       (subject.isBlank() || it.subject.equals(subject.trim(), true)) &&
       (chapter.isBlank() || it.chapter.equals(chapter.trim(), true)) && (level.isEmpty() || it.difficulty == level) }
     val short = counts.filter { (type, n) -> all.count { it.type == type } < n }
