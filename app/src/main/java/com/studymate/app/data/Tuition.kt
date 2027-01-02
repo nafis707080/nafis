@@ -17,7 +17,8 @@ data class Attendance(val studentId: String, val date: String, val status: Strin
   @ColumnInfo(defaultValue = "''") val time: String = "",
   @ColumnInfo(defaultValue = "''") val newDate: String = "",
   @ColumnInfo(defaultValue = "''") val newStart: String = "",
-  @ColumnInfo(defaultValue = "''") val newEnd: String = "")
+  @ColumnInfo(defaultValue = "''") val newEnd: String = "",
+  @ColumnInfo(defaultValue = "''") val reason: String = "")
 
 @Entity(tableName = "payments")
 data class Payment(@PrimaryKey val id: String, val studentId: String, val amount: Long, val date: String, val method: String)

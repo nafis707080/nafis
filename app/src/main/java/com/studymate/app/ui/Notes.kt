@@ -106,6 +106,7 @@ private fun Chips(options: List<String>, value: String, onChange: (String) -> Un
 @Composable
 fun NotesLibrary(vm: NotesViewModel = hiltViewModel()) {
   val notes by vm.notes.collectAsState(emptyList())
+  val custom by hiltViewModel<BookViewModel>().subjects.collectAsState(emptyList())
   var category by rememberSaveable { mutableStateOf("1") }
   var subject by rememberSaveable { mutableStateOf("All") }
   var favourites by rememberSaveable { mutableStateOf(false) }
@@ -115,6 +116,7 @@ fun NotesLibrary(vm: NotesViewModel = hiltViewModel()) {
   val pick = rememberLauncherForActivityResult(OpenDocument()) { it?.let { uri -> vm.attach(uri) } }
   val pad = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
   val d = vm.draft
+  val context = LocalContext.current
 
   if (d == null) {
     val inClass = notes.filter { classKey(it.className) == category }
@@ -123,7 +125,7 @@ fun NotesLibrary(vm: NotesViewModel = hiltViewModel()) {
       item {
         Column(pad) {
           Chips(categories + "Other", category) { category = it; subject = "All" }
-          Chips(listOf("All") + (listedSubjects(category) + inClass.map { it.subject }).distinct(), subject) { subject = it }
+          Chips(listOf("All") + (listedSubjects(category) + custom.filter { it.category == category }.map { it.name } + inClass.map { it.subject }).distinct(), subject) { subject = it }
           FilterChip(favourites, { favourites = !favourites }, { Text("★ Favourites") })
           Button({
             val now = System.currentTimeMillis()
@@ -172,7 +174,7 @@ fun NotesLibrary(vm: NotesViewModel = hiltViewModel()) {
             OutlinedTextField(d.title, { vm.draft = d.copy(title = it) }, Modifier.fillMaxWidth(), label = { Text("Title") })
             Text("Class")
             Chips(categories, classKey(d.className)) { vm.draft = d.copy(className = it) }
-            Chips(listedSubjects(classKey(d.className)), d.subject) { vm.draft = d.copy(subject = it) }
+            Chips(listedSubjects(classKey(d.className)) + custom.filter { it.category == d.className }.map { it.name }, d.subject) { vm.draft = d.copy(subject = it) }
             OutlinedTextField(d.subject, { vm.draft = d.copy(subject = it) }, Modifier.fillMaxWidth(), label = { Text("Subject") })
             Text("Chapter")
             Chips((1..25).map { "$it" }, "${chapterNo(d.chapter)}") { vm.draft = d.copy(chapter = "$it ${chapterTitle(d.chapter)}".trim()) }
@@ -193,6 +195,8 @@ fun NotesLibrary(vm: NotesViewModel = hiltViewModel()) {
           Column(Modifier.padding(8.dp)) {
             if (removing) Checkbox(name in selected, { on -> selected = if (on) selected + name else selected - name })
             if (a.optString("type").startsWith("image/")) QuestionImage(name)
+            if (a.optString("type") == "application/pdf") PdfPage(name, 0, 300, Modifier.width(150.dp))
+            Text("${java.io.File(context.filesDir, "attachments/$name").length() / 1024} KB")
             TextButton({ vm.open(a) }) { Text("${a.optString("type").substringBefore('/').uppercase()}: ${a.optString("name")}") }
           }
         }

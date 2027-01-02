@@ -47,8 +47,8 @@ class TuitionViewModel @Inject constructor(repo: TuitionRepository) : ViewModel(
     slots.forEach { dao.addSlot(it) }
   }
   fun delete(id: String) = viewModelScope.launch { dao.deleteStudent(id) }
-  fun mark(id: String, status: String, time: String, newDate: String = "", newStart: String = "", newEnd: String = "") = viewModelScope.launch {
-    dao.mark(Attendance(id, LocalDate.now().toString(), status, time.ifEmpty { LocalTime.now().toString().take(5) }, newDate, newStart, newEnd))
+  fun mark(id: String, status: String, time: String, newDate: String = "", newStart: String = "", newEnd: String = "", reason: String = "") = viewModelScope.launch {
+    dao.mark(Attendance(id, LocalDate.now().toString(), status, time.ifEmpty { LocalTime.now().toString().take(5) }, newDate, newStart, newEnd, reason))
   }
   fun pay(id: String, amount: Long, method: String, date: String): String {
     val payment = Payment(UUID.randomUUID().toString(), id, amount, date, method)
@@ -74,6 +74,7 @@ fun TuitionSummary(vm: TuitionViewModel = hiltViewModel()) {
       Text("Active students: ${active.size}")
       Text("Today's classes: ${today.joinToString().ifEmpty { "none" }}")
       Text("Outstanding: ৳${active.sumOf { due(it, payments).coerceAtLeast(0) }}")
+      Text("Received today: ৳${payments.filter { it.date == LocalDate.now().toString() }.sumOf { it.amount }}")
       Text("Received this month: ৳${payments.filter { it.date.startsWith(month) }.sumOf { it.amount }}")
     }
   }
@@ -150,13 +151,15 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
     var year by rememberSaveable(student.id) { mutableStateOf("") }
     var monthNo by rememberSaveable(student.id) { mutableStateOf("") }
     val filtered = days.filter { (year.isEmpty() || it.date.take(4) == year) && (monthNo.isEmpty() || it.date.substring(5, 7) == monthNo) }
+    var reason by remember(student.id) { mutableStateOf("") }
     if (moving) AlertDialog(onDismissRequest = { moving = false }, title = { Text("Reschedule to") },
       text = { Column {
         DateButton("Date", newDate) { newDate = it }
         TimeButton("Start", newStart) { newStart = it }
         TimeButton("Finish", newEnd) { newEnd = it }
+        OutlinedTextField(reason, { reason = it }, label = { Text("Reason (optional)") })
       } },
-      confirmButton = { TextButton({ vm.mark(student.id, "Rescheduled", classTime, newDate, newStart, newEnd); moving = false },
+      confirmButton = { TextButton({ vm.mark(student.id, "Rescheduled", classTime, newDate, newStart, newEnd, reason); moving = false },
         enabled = newStart.isNotEmpty() && newEnd > newStart) { Text("Save") } },
       dismissButton = { TextButton({ moving = false }) { Text("Cancel") } })
     val held = month.count { it.status == "Present" || it.status == "Absent" }
@@ -220,7 +223,7 @@ fun Tuition(vm: TuitionViewModel = hiltViewModel()) {
         }
       }
       items(filtered.filter { show == "All" || it.status == show }) {
-        Text("${it.date} ${dayName(LocalDate.parse(it.date).dayOfWeek.value)} ${time12(it.time)}: ${it.status}" + if (it.newDate.isEmpty()) "" else " to ${it.newDate}, ${time12(it.newStart)} - ${time12(it.newEnd)}", pad)
+        Text("${it.date} ${dayName(LocalDate.parse(it.date).dayOfWeek.value)} ${time12(it.time)}: ${it.status}" + if (it.newDate.isEmpty()) "" else " to ${it.newDate}, ${time12(it.newStart)} - ${time12(it.newEnd)}" + if (it.reason.isEmpty()) "" else " (${it.reason})", pad)
       }
     }
   }

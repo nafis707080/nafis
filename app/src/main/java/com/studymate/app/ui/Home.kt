@@ -83,13 +83,15 @@ private fun TodayClasses(vm: TuitionViewModel = hiltViewModel()) {
     var newDate by remember(moving) { mutableStateOf(today) }
     var start by remember(moving) { mutableStateOf("") }
     var end by remember(moving) { mutableStateOf("") }
+    var reason by remember(moving) { mutableStateOf("") }
     AlertDialog(onDismissRequest = { moving = "" }, title = { Text("Reschedule to") },
       text = { Column {
         DateButton("Date", newDate) { newDate = it }
         TimeButton("Start", start) { start = it }
         TimeButton("Finish", end) { end = it }
+        OutlinedTextField(reason, { reason = it }, label = { Text("Reason (optional)") })
       } },
-      confirmButton = { TextButton({ vm.mark(moving, "Rescheduled", "", newDate, start, end); moving = "" },
+      confirmButton = { TextButton({ vm.mark(moving, "Rescheduled", "", newDate, start, end, reason); moving = "" },
         enabled = start.isNotEmpty() && end > start) { Text("Save") } },
       dismissButton = { TextButton({ moving = "" }) { Text("Cancel") } })
   }

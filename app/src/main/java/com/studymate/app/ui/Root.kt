@@ -86,9 +86,9 @@ fun StudyMateRoot() {
 @Composable
 private fun Library() {
   var selected by rememberSaveable { mutableIntStateOf(0) }
-  val names = listOf("Notes", "Question Bank")
+  val names = listOf("Notes", "Question Bank", "Books")
   Column {
     TabRow(selected) { names.forEachIndexed { i, n -> Tab(selected == i, { selected = i }, text = { Text(n) }) } }
-    if (selected == 0) NotesLibrary() else QuestionBank()
+    if (selected == 0) NotesLibrary() else if (selected == 1) QuestionBank() else BookLibrary()
   }
 }
