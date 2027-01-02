@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +87,44 @@ class ExamViewModel @Inject constructor(private val repo: ExamRepository, privat
     repo.edit(id, true) { it.put("m:$key", marks).put("f:$key", feedback) }
   }
 
+  val paper = mutableStateListOf<String>()
+  var draft by mutableStateOf<Draft?>(null)
+
+  fun addDraft() {
+    val result = draft?.validated() ?: return
+    val parsed = result.valid.firstOrNull()
+    if (parsed == null) message = result.errors.joinToString()
+    else { paper.add(parsed.json.toString()); draft = null; message = "Question added" }
+  }
+
+  fun addJson(text: String, cls: String, subject: String, chapter: String): Boolean {
+    val result = try {
+      val root = JSONObject(text)
+      mapOf("class" to cls, "subject" to subject, "chapter" to chapter).forEach { (k, v) -> if (!root.has(k)) root.put(k, v) }
+      parseSet(root.toString())
+    } catch (e: Exception) { ParseResult(errors = listOf("JSON rejected: ${e.message}")) }
+    val ok = result.errors.isEmpty() && result.valid.isNotEmpty()
+    if (ok) paper.addAll(result.valid.map { it.json.toString() })
+    message = if (ok) "Imported ${result.valid.size}" else result.errors.joinToString("\n")
+    return ok
+  }
+
+  fun saveCustom(title: String, header: String, items: List<JSONObject>) {
+    val exam = Exam(UUID.randomUUID().toString(), title, JSONArray(items).toString(),
+      JSONObject().put("custom", true).put("header", header).toString(), System.currentTimeMillis(), false, 0.0,
+      items.sumOf { it.optDouble("marks") })
+    paper.clear()
+    message = ""
+    viewModelScope.launch { repo.create(exam) }
+  }
+
+  fun startLive(title: String, header: String, picked: List<Question>, minutes: Int, onReady: (String) -> Unit) =
+    viewModelScope.launch {
+      val id = create("", title, picked, minutes)
+      repo.edit(id, false) { it.put("header", header) }
+      onReady(id)
+    }
+
   fun submit(id: String) = viewModelScope.launch { repo.submit(id) }
 }
 
@@ -105,6 +144,7 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
   var chapter by rememberSaveable { mutableStateOf("") }
   var level by rememberSaveable { mutableStateOf("") }
   var title by rememberSaveable { mutableStateOf("") }
+  var screen by rememberSaveable { mutableStateOf("") }
   var picking by rememberSaveable { mutableStateOf(false) }
   var selected by rememberSaveable { mutableStateOf("") }
   val custom = remember { mutableStateMapOf<String, String>() }
@@ -113,6 +153,8 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
     if (exam.submitted) Result(exam, vm) { openId = "" } else Running(exam, vm)
     return
   }
+  if (screen == "custom" && exam == null) { CustomExam(vm) { screen = "" }; return }
+  if (screen == "live" && exam == null) { LiveExam(vm, bank, { screen = "" }) { openId = it; screen = "" }; return }
   if (picking && exam == null) {
     BackHandler { picking = false }
     val ids = selected.split(",").filter { it.isNotEmpty() }.toSet()
@@ -147,27 +189,16 @@ fun ExamCenter(vm: ExamViewModel = hiltViewModel()) {
   LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
     item {
       Button({ picking = true; vm.message = "" }) { Text("Choose questions myself") }
-      Text("New random exam", style = MaterialTheme.typography.titleMedium)
-      OutlinedTextField(subject, { subject = it }, Modifier.fillMaxWidth(), label = { Text("Subject (empty = all)") })
-      OutlinedTextField(chapter, { chapter = it }, Modifier.fillMaxWidth(), label = { Text("Chapter (empty = all)") })
-      Row {
-        listOf("", "EASY", "MEDIUM", "HARD").forEach { d ->
-          FilterChip(level == d, { level = d }, { Text(d.ifEmpty { "Any" }) }, Modifier.padding(end = 4.dp))
-        }
-      }
-      OutlinedTextField(count, { count = it }, Modifier.fillMaxWidth(), label = { Text("MCQ questions") })
-      OutlinedTextField(cq, { cq = it }, Modifier.fillMaxWidth(), label = { Text("CQ questions") })
-      OutlinedTextField(sq, { sq = it }, Modifier.fillMaxWidth(), label = { Text("SQ questions") })
-      OutlinedTextField(minutes, { minutes = it }, Modifier.fillMaxWidth(), label = { Text("Minutes") })
-      Button({ vm.start(target, chapter, level, subject, mapOf("MCQ" to (count.toIntOrNull() ?: -1), "CQ" to (cq.toIntOrNull() ?: -1), "SQ" to (sq.toIntOrNull() ?: -1)), minutes.toIntOrNull() ?: 0) { openId = it } }) { Text("Start exam") }
-      if (vm.message.isNotEmpty()) Text(vm.message, color = MaterialTheme.colorScheme.error)
+      Button({ screen = "custom"; vm.message = "" }) { Text("Custom exam (offline paper)") }
+      Button({ screen = "live"; vm.message = "" }) { Text("Live exam on this phone") }
+      if (vm.message.isNotEmpty()) Text(vm.message)
     }
     items(exams, key = { it.id }) { e ->
       ListItem(headlineContent = { Text(e.title) },
-        supportingContent = { Text(if (!e.submitted) "In progress" else if (pending(e.questions(), JSONObject(e.answers))) "Pending evaluation" else "Score ${e.score} / ${e.total} (${if (e.total > 0) (e.score * 100 / e.total).toInt() else 0}%)") },
+        supportingContent = { Text(if (JSONObject(e.answers).optBoolean("custom")) "Offline paper, ${e.total} marks" else if (!e.submitted) "In progress" else if (pending(e.questions(), JSONObject(e.answers))) "Pending evaluation" else "Score ${e.score} / ${e.total} (${if (e.total > 0) (e.score * 100 / e.total).toInt() else 0}%)") },
         trailingContent = { Row {
           TextButton({ paper = e.id; pdf.launch("exam.pdf") }) { Text("PDF") }
-          TextButton({ openId = e.id }) { Text(if (e.submitted) "Review" else "Resume") }
+          if (!JSONObject(e.answers).optBoolean("custom")) TextButton({ openId = e.id }) { Text(if (e.submitted) "Review" else "Resume") }
         } })
     }
   }

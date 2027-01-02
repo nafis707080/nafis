@@ -41,7 +41,7 @@ fun Dashboard(vm: HomeViewModel = hiltViewModel(), go: (String) -> Unit) {
       Button({ go("Schedule") }, pad) { Text("Daily schedule") }
       Text("Recent exams", pad, style = MaterialTheme.typography.titleMedium)
     }
-    items(exams.take(3)) { Text(it.title + if (it.submitted) ": ${it.score} / ${it.total}" else ": in progress", pad) }
+    items(exams.take(3)) { Text(it.title + if (it.submitted) ": ${it.score} / ${it.total}" else if (org.json.JSONObject(it.answers).optBoolean("custom")) ": offline paper" else ": in progress", pad) }
     item { Text("Recent notes", pad, style = MaterialTheme.typography.titleMedium) }
     items(notes.sortedByDescending { it.modifiedAt }.take(3)) { Text(it.title, pad) }
   }
